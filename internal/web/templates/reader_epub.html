@@ -22,6 +22,7 @@
      data-chapters="{{json .ChapterMap}}"
      data-book="{{.Book.ID}}"
      data-href="{{.ChapterHref}}"
+     data-index="{{.ChapterIndex}}"
      data-total="{{.Total}}"></div>
 <nav class="reader-nav">
   {{if .Prev}}<a href="/read/{{.Book.ID}}/{{.Prev}}">{{t "web.reader.prev"}}</a>{{else}}<span></span>{{end}}
@@ -67,11 +68,14 @@ document.addEventListener("DOMContentLoaded", function () {
     }).catch(function () {});
   }
 
-  window.NekoReadium.mount(el, el.dataset.manifest, {
+  var manifestUrl = el.dataset.manifest;
+  if (el.dataset.href) {
+    manifestUrl += "?start=" + encodeURIComponent(el.dataset.href);
+  }
+  window.NekoReadium.mount(el, manifestUrl, {
     background: dark ? "#14120F" : "#FBF7EF",
     text: dark ? "#E8E2D6" : "#1C1B1A",
     cssUrl: "/static/readium-content.css?v={{.AssetVersion}}",
-    initialHref: el.dataset.href,
     onPosition: onPosition
   }).catch(function (err) {
     el.innerHTML = '<div class="reader-fallback"><p class="muted">reader error: ' +

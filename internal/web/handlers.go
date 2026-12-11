@@ -399,7 +399,8 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		"Toast":      toast,
 		"NextURL":    r.URL.RequestURI(),
 		"ChapterMap":  chapterMap,
-		"ChapterHref": detail.Chapters[idx].Href,
+		"ChapterHref":  detail.Chapters[idx].Href,
+		"ChapterIndex": idx,
 		"Book":      map[string]any{"ID": bookID, "Title": detail.Book.Title},
 		"Chapter":   map[string]any{"ID": chapterID, "Title": detail.Chapters[idx].Title},
 		"Text":      content.Text,
@@ -579,7 +580,7 @@ func (s *Server) handlePubManifest(w http.ResponseWriter, r *http.Request) {
 	// 渲染引擎在 blob iframe 里工作，清单里的相对 href 必须变成绝对 URL，
 	// 否则 base href 解析失败，图片与样式会 404 或被 CSP 拦掉。
 	absolute := schemeOf(r) + "://" + r.Host
-	manifest, err := absolutizeManifest(raw, absolute, fmt.Sprintf("/pub/%d/", id))
+	manifest, err := absolutizeManifest(raw, absolute, fmt.Sprintf("/pub/%d/", id), r.URL.Query().Get("start"))
 	if err != nil {
 		s.renderError(w, r, http.StatusBadGateway, err)
 		return
@@ -638,7 +639,7 @@ func schemeOf(r *http.Request) string {
 }
 
 // absolutizeManifest 把 RWPM 里的相对链接改写成绝对 URL。
-func absolutizeManifest(raw []byte, origin, prefix string) ([]byte, error) {
+func absolutizeManifest(raw []byte, origin, prefix, start string) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("decode manifest: %w", err)
@@ -667,6 +668,24 @@ func absolutizeManifest(raw []byte, origin, prefix string) ([]byte, error) {
 
 	rewrite(doc["readingOrder"])
 	rewrite(doc["resources"])
+
+	// 渲染引擎从 readingOrder 第一项开始；把请求的章节旋转到首位，
+	// 保证「打开第 N 章」真的停在那一章。
+	if start != "" {
+		if order, ok := doc["readingOrder"].([]any); ok {
+			for i, item := range order {
+				link, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				href, _ := link["href"].(string)
+				if strings.HasSuffix(href, "/"+start) {
+					doc["readingOrder"] = append(append([]any{}, order[i:]...), order[:i]...)
+					break
+				}
+			}
+		}
+	}
 	doc["links"] = []any{map[string]any{
 		"rel":  "self",
 		"href": origin + strings.TrimSuffix(prefix, "/") + "/manifest.json",
