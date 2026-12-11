@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hyhdsl/nekolibrary/internal/auth"
 	"github.com/hyhdsl/nekolibrary/internal/contenthash"
 )
 
@@ -112,5 +113,74 @@ func TestMySQLBooks(t *testing.T) {
 	}
 	if len(files) != 0 {
 		t.Fatalf("删书后仍剩 %d 个文件，外键级联未生效", len(files))
+	}
+}
+
+// TestMySQLUsers 验证 BINARY(16) 主键、CHECK 约束、唯一用户名与级联删除。
+func TestMySQLUsers(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, Config{Driver: "mysql", DSN: mysqlDSN(t)})
+	if err != nil {
+		t.Fatalf("Open mysql: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	suffix := time.Now().Format("150405")
+	username := "mysql_" + suffix
+
+	hashed, err := auth.HashPasswordWith("pw", auth.Params{
+		Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
+	})
+	if err != nil {
+		t.Fatalf("HashPasswordWith: %v", err)
+	}
+
+	id, err := s.CreateUser(ctx, User{Username: username, Role: RoleAdmin, PasswordHash: hashed})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	t.Cleanup(func() { _, _ = s.DeleteUser(context.Background(), id) })
+
+	if _, err := s.CreateUser(ctx, User{Username: username, PasswordHash: hashed}); err == nil {
+		t.Fatal("MySQL 重复用户名应被唯一索引拦下")
+	}
+
+	tokenHash := auth.HashToken("token-" + suffix)
+	sess, err := s.CreateSession(ctx, id, tokenHash, "mysql-test", time.Hour)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	got, err := s.GetSessionByTokenHash(ctx, tokenHash)
+	if err != nil {
+		t.Fatalf("GetSessionByTokenHash: %v", err)
+	}
+	if got.ID != sess.ID || got.UserID != id {
+		t.Fatalf("会话内容不一致: %+v", got)
+	}
+
+	if err := s.SetUserSetting(ctx, id, "reader.theme", "dark"); err != nil {
+		t.Fatalf("SetUserSetting: %v", err)
+	}
+	setting, err := s.GetUserSetting(ctx, id, "reader.theme")
+	if err != nil {
+		t.Fatalf("GetUserSetting: %v", err)
+	}
+	if setting.Value != "dark" {
+		t.Fatalf("个人设置 = %q，期望 dark", setting.Value)
+	}
+
+	if _, err := s.DeleteUser(ctx, id); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if _, err := s.GetSessionByTokenHash(ctx, tokenHash); err == nil {
+		t.Fatal("删用户后会话应被级联删除")
+	}
+	if _, err := s.GetUserSetting(ctx, id, "reader.theme"); err == nil {
+		t.Fatal("删用户后个人设置应被级联删除")
 	}
 }

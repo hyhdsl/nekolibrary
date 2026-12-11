@@ -9,6 +9,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/hyhdsl/nekolibrary/internal/auth"
 	"github.com/hyhdsl/nekolibrary/internal/config"
 	"github.com/hyhdsl/nekolibrary/internal/store"
 	"github.com/hyhdsl/nekolibrary/internal/version"
@@ -40,6 +41,8 @@ func run(ctx context.Context, args []string) error {
 		return cmdDB(ctx, args[1:])
 	case "settings":
 		return cmdSettings(ctx, args[1:])
+	case "users":
+		return cmdUsers(ctx, args[1:])
 	default:
 		usage()
 		return fmt.Errorf("未知命令 %q", args[0])
@@ -51,13 +54,19 @@ func usage() {
 		"nekolibrary - 在线电子书阅读系统",
 		"",
 		"用法:",
-		"  nekolibrary version                打印版本",
-		"  nekolibrary migrate                执行数据库迁移",
-		"  nekolibrary db ping                检查数据库连通性与 schema 版本",
-		"  nekolibrary settings list          列出设置项",
-		"  nekolibrary settings get <name>    读取设置项",
+		"  nekolibrary version                       打印版本",
+		"  nekolibrary migrate                       执行数据库迁移",
+		"  nekolibrary db ping                       检查数据库连通性与 schema 版本",
+		"  nekolibrary settings list                 列出全局设置",
+		"  nekolibrary settings get <name>",
 		"  nekolibrary settings set <name> <value>",
 		"  nekolibrary settings del <name>",
+		"  nekolibrary users create --username <u> --password <p> [--role admin|user]",
+		"  nekolibrary users list",
+		"  nekolibrary users role <username> admin|user",
+		"  nekolibrary users enable|disable <username>",
+		"  nekolibrary users revoke <username>       强制该用户全部会话失效",
+		"  nekolibrary users delete <username>",
 		"",
 		"数据库通过环境变量配置：DB_DRIVER=sqlite|mysql、DB_PATH、DB_DSN 等。",
 	}
@@ -189,4 +198,192 @@ func cmdSettings(ctx context.Context, args []string) error {
 	default:
 		return fmt.Errorf("未知子命令 %q（可用 list/get/set/del）", args[0])
 	}
+}
+
+func cmdUsers(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New("用法: nekolibrary users create|list|role|enable|disable|revoke|delete")
+	}
+
+	s, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	switch args[0] {
+	case "create":
+		return usersCreate(ctx, s, args[1:])
+	case "list":
+		return usersList(ctx, s)
+	case "role":
+		return usersSetRole(ctx, s, args[1:])
+	case "enable":
+		return usersSetActive(ctx, s, args[1:], true)
+	case "disable":
+		return usersSetActive(ctx, s, args[1:], false)
+	case "revoke":
+		return usersRevoke(ctx, s, args[1:])
+	case "delete":
+		return usersDelete(ctx, s, args[1:])
+	default:
+		return fmt.Errorf("未知子命令 %q", args[0])
+	}
+}
+
+func usersCreate(ctx context.Context, s *store.Store, args []string) error {
+	flags := flag.NewFlagSet("users create", flag.ExitOnError)
+	username := flags.String("username", "", "登录名")
+	password := flags.String("password", "", "初始密码")
+	role := flags.String("role", string(store.RoleUser), "角色：admin 或 user")
+	displayName := flags.String("display-name", "", "昵称")
+	email := flags.String("email", "", "邮箱")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+
+	if *username == "" || *password == "" {
+		return errors.New("用法: nekolibrary users create --username <u> --password <p> [--role admin]")
+	}
+
+	hashed, err := auth.HashPassword(*password)
+	if err != nil {
+		return err
+	}
+
+	id, err := s.CreateUser(ctx, store.User{
+		Username:     *username,
+		DisplayName:  *displayName,
+		Email:        *email,
+		Role:         store.Role(*role),
+		PasswordHash: hashed,
+	})
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("已创建用户 %s（id=%s，角色=%s）\n", *username, id.String(), *role)
+	return nil
+}
+
+func usersList(ctx context.Context, s *store.Store) error {
+	users, err := s.ListUsers(ctx, 200, 0)
+	if err != nil {
+		return err
+	}
+
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tUSERNAME\tROLE\tACTIVE\tCREATED")
+	for _, u := range users {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%t\t%s\n",
+			u.ID.String(), u.Username, u.Role, u.IsActive, u.CreatedAt.Format("2006-01-02 15:04"))
+	}
+	return w.Flush()
+}
+
+func usersSetRole(ctx context.Context, s *store.Store, args []string) error {
+	if len(args) < 2 {
+		return errors.New("用法: nekolibrary users role <username> admin|user")
+	}
+	role := store.Role(args[1])
+	if !role.Valid() {
+		return fmt.Errorf("角色只能是 admin 或 user，收到 %q", args[1])
+	}
+
+	u, err := s.GetUserByUsername(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	if role != store.RoleAdmin {
+		if err := lastAdminGuard(ctx, s, u); err != nil {
+			return err
+		}
+	}
+	if err := s.SetUserRole(ctx, u.ID, role); err != nil {
+		return err
+	}
+	fmt.Printf("已把 %s 的角色设为 %s\n", u.Username, role)
+	return nil
+}
+
+func usersSetActive(ctx context.Context, s *store.Store, args []string, active bool) error {
+	if len(args) < 1 {
+		return errors.New("用法: nekolibrary users enable|disable <username>")
+	}
+
+	u, err := s.GetUserByUsername(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	if !active {
+		if err := lastAdminGuard(ctx, s, u); err != nil {
+			return err
+		}
+	}
+	if err := s.SetUserActive(ctx, u.ID, active); err != nil {
+		return err
+	}
+
+	state := "启用"
+	if !active {
+		state = "停用"
+	}
+	fmt.Printf("已%s用户 %s\n", state, u.Username)
+	return nil
+}
+
+func usersRevoke(ctx context.Context, s *store.Store, args []string) error {
+	if len(args) < 1 {
+		return errors.New("用法: nekolibrary users revoke <username>")
+	}
+
+	u, err := s.GetUserByUsername(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	n, err := s.DeleteUserSessions(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("已注销 %s 的 %d 个会话\n", u.Username, n)
+	return nil
+}
+
+func usersDelete(ctx context.Context, s *store.Store, args []string) error {
+	if len(args) < 1 {
+		return errors.New("用法: nekolibrary users delete <username>")
+	}
+
+	u, err := s.GetUserByUsername(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	if err := lastAdminGuard(ctx, s, u); err != nil {
+		return err
+	}
+
+	ok, err := s.DeleteUser(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return store.ErrUserNotFound
+	}
+	fmt.Printf("已删除用户 %s\n", u.Username)
+	return nil
+}
+
+// lastAdminGuard 阻止把最后一个启用的管理员降级、停用或删除。
+func lastAdminGuard(ctx context.Context, s *store.Store, u store.User) error {
+	if u.Role != store.RoleAdmin || !u.IsActive {
+		return nil
+	}
+	n, err := s.CountAdmins(ctx)
+	if err != nil {
+		return err
+	}
+	if n <= 1 {
+		return errors.New("不能移除最后一个启用的管理员")
+	}
+	return nil
 }

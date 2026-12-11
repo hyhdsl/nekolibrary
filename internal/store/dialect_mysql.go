@@ -19,6 +19,11 @@ func (d mysqlDialect) SettingUpsertSQL() string {
 		"ON DUPLICATE KEY UPDATE value = new.value, updated_at = new.updated_at"
 }
 
+func (d mysqlDialect) UserSettingUpsertSQL() string {
+	return "INSERT INTO user_settings (user_id, name, value, updated_at) VALUES (?, ?, ?, UNIX_TIMESTAMP()) AS new " +
+		"ON DUPLICATE KEY UPDATE value = new.value, updated_at = new.updated_at"
+}
+
 func (d mysqlDialect) SchemaMigrationsDDL() string {
 	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
 		"version INT NOT NULL PRIMARY KEY, " +

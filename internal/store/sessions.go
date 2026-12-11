@@ -1,0 +1,136 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/hyhdsl/nekolibrary/internal/uuidv7"
+)
+
+// ErrSessionNotFound 表示会话不存在或已过期。
+var ErrSessionNotFound = errors.New("store: 会话不存在")
+
+// Session 是一次登录产生的服务端会话；库里只存令牌的 SHA-256 摘要。
+type Session struct {
+	ID        uuidv7.UUID
+	UserID    uuidv7.UUID
+	TokenHash [32]byte
+	UserAgent string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+// IsExpired 判断会话是否已过期。
+func (s Session) IsExpired(now time.Time) bool { return !s.ExpiresAt.After(now) }
+
+const sessionColumns = "id, user_id, token_hash, user_agent, created_at, expires_at"
+
+// CreateSession 登记一个新会话；ttl 为 0 时默认 30 天。
+func (s *Store) CreateSession(ctx context.Context, userID uuidv7.UUID, tokenHash [32]byte,
+	userAgent string, ttl time.Duration) (Session, error) {
+	if userID.IsZero() {
+		return Session{}, errors.New("store: 会话必须归属某个用户")
+	}
+	if tokenHash == ([32]byte{}) {
+		return Session{}, errors.New("store: 会话令牌摘要不能为空")
+	}
+	if ttl <= 0 {
+		ttl = 30 * 24 * time.Hour
+	}
+
+	now := time.Now().Truncate(time.Second)
+	expiresAt := now.Add(ttl)
+	id := uuidv7.New()
+
+	_, err := s.db.ExecContext(ctx,
+		"INSERT INTO sessions (id, user_id, token_hash, user_agent, expires_at) VALUES (?, ?, ?, ?, ?)",
+		id.Bytes(), userID.Bytes(), tokenHash[:], userAgent, expiresAt.Unix())
+	if err != nil {
+		return Session{}, fmt.Errorf("store: 创建会话失败: %w", err)
+	}
+
+	return Session{
+		ID:        id,
+		UserID:    userID,
+		TokenHash: tokenHash,
+		UserAgent: userAgent,
+		CreatedAt: now,
+		ExpiresAt: expiresAt,
+	}, nil
+}
+
+// GetSessionByTokenHash 按令牌摘要查会话，命中后由调用方判断是否过期。
+func (s *Store) GetSessionByTokenHash(ctx context.Context, tokenHash [32]byte) (Session, error) {
+	row := s.db.QueryRowContext(ctx, "SELECT "+sessionColumns+" FROM sessions WHERE token_hash = ?", tokenHash[:])
+
+	sess, err := scanSession(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, ErrSessionNotFound
+	}
+	return sess, err
+}
+
+// DeleteSession 删除一个会话（登出）。
+func (s *Store) DeleteSession(ctx context.Context, id uuidv7.UUID) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", id.Bytes())
+	if err != nil {
+		return false, fmt.Errorf("store: 删除会话失败: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: 删除会话后无法读取影响行数: %w", err)
+	}
+	return n > 0, nil
+}
+
+// DeleteUserSessions 让某用户全部会话失效，返回删除条数。
+func (s *Store) DeleteUserSessions(ctx context.Context, userID uuidv7.UUID) (int64, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", userID.Bytes())
+	if err != nil {
+		return 0, fmt.Errorf("store: 清理用户会话失败: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// PurgeExpiredSessions 清理已过期会话，返回删除条数。
+func (s *Store) PurgeExpiredSessions(ctx context.Context) (int64, error) {
+	stmt := "DELETE FROM sessions WHERE expires_at < " + s.dialect.NowExpr()
+	res, err := s.db.ExecContext(ctx, stmt)
+	if err != nil {
+		return 0, fmt.Errorf("store: 清理过期会话失败: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+func scanSession(row rowScanner) (Session, error) {
+	var (
+		sess            Session
+		rawID, rawUser  []byte
+		rawToken        []byte
+		created, expiry int64
+	)
+	err := row.Scan(&rawID, &rawUser, &rawToken, &sess.UserAgent, &created, &expiry)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Session{}, err
+		}
+		return Session{}, fmt.Errorf("store: 解析会话失败: %w", err)
+	}
+
+	if sess.ID, err = uuidv7.FromBytes(rawID); err != nil {
+		return Session{}, fmt.Errorf("store: 会话 id 损坏: %w", err)
+	}
+	if sess.UserID, err = uuidv7.FromBytes(rawUser); err != nil {
+		return Session{}, fmt.Errorf("store: 会话用户 id 损坏: %w", err)
+	}
+	if len(rawToken) != 32 {
+		return Session{}, fmt.Errorf("store: 会话令牌摘要长度异常: %d", len(rawToken))
+	}
+	copy(sess.TokenHash[:], rawToken)
+	sess.CreatedAt = time.Unix(created, 0)
+	sess.ExpiresAt = time.Unix(expiry, 0)
+	return sess, nil
+}

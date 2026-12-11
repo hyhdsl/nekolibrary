@@ -70,6 +70,26 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
 
+## 用户与认证
+
+单租户多用户：管理员与普通用户同一张表，靠 role 区分（admin / user）。
+
+~~~text
+users          id(UUIDv7) / username / display_name / email / role / password_hash / is_active / last_login_at
+sessions       id / user_id / token_hash(SHA-256) / user_agent / expires_at
+user_settings  (user_id, name) 复合主键
+~~~
+
+- 用户 id 是 UUIDv7，库内 16 字节（BLOB / BINARY(16)），对外标准文本。
+- 密码用 Argon2id（64MiB / 3 轮 / 2 并行），只存 PHC 串。
+- 会话令牌 32 字节随机，库里只存 SHA-256；Cookie 由 Web 面板接入时设置 HttpOnly。
+- 不能移除最后一个启用的管理员。
+
+~~~bash
+scripts/dev go run ./cmd/nekolibrary users create --username admin --password 改我 --role admin
+scripts/dev go run ./cmd/nekolibrary users list
+~~~
+
 ## 约定
 
 - 源码通过 bind mount 挂进容器，镜像只提供工具链；改代码不需要重建镜像。

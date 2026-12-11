@@ -28,6 +28,11 @@ func (d sqliteDialect) SettingUpsertSQL() string {
 		"ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
 }
 
+func (d sqliteDialect) UserSettingUpsertSQL() string {
+	return "INSERT INTO user_settings (user_id, name, value, updated_at) VALUES (?, ?, ?, unixepoch()) " +
+		"ON CONFLICT(user_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+}
+
 func (d sqliteDialect) SchemaMigrationsDDL() string {
 	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
 		"version INTEGER PRIMARY KEY, " +

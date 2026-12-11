@@ -16,6 +16,8 @@ type Dialect interface {
 	NowExpr() string
 	// SettingUpsertSQL 返回 settings 表的写入或覆盖语句。
 	SettingUpsertSQL() string
+	// UserSettingUpsertSQL 返回 user_settings 表的写入或覆盖语句。
+	UserSettingUpsertSQL() string
 	// SchemaMigrationsDDL 返回建 schema_migrations 表的语句。
 	SchemaMigrationsDDL() string
 }
