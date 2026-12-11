@@ -70,6 +70,19 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
 
+## 用例层
+
+CLI 与将来的 Web 面板共用 internal/core 的用例，不各自写编排逻辑：
+
+~~~text
+Scan / BookDetail / ChapterContent / SetProgress / GetProgress / ContinueReading
+Login / Authenticate / Logout
+~~~
+
+- ChapterContent 返回「纯文本 + 原始片段 + MIME」：EPUB 取 XHTML，TXT 按 char: 偏移截取，PDF 暂不支持正文。
+- 登录用 Argon2id 校验密码、服务端会话，令牌明文只在登录结果里出现一次。
+- CLI 定位是管理与索引（migrate / users / library scan / books list|show / settings），不做终端阅读器。
+
 ## 书库扫描
 
 书库位置由你决定：系统只读 LIBRARY_ROOT 指向的目录，递归索引下级文件，**不复制、不移动**原始文件。

@@ -6,11 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/hyhdsl/nekolibrary/internal/auth"
 	"github.com/hyhdsl/nekolibrary/internal/config"
+	"github.com/hyhdsl/nekolibrary/internal/core"
 	"github.com/hyhdsl/nekolibrary/internal/library"
 	"github.com/hyhdsl/nekolibrary/internal/store"
 	"github.com/hyhdsl/nekolibrary/internal/version"
@@ -417,8 +419,11 @@ func cmdLibrary(ctx context.Context, args []string) error {
 }
 
 func cmdBooks(ctx context.Context, args []string) error {
+	if len(args) >= 1 && args[0] == "show" {
+		return booksShow(ctx, args[1:])
+	}
 	if len(args) == 0 || args[0] != "list" {
-		return errors.New("用法: nekolibrary books list")
+		return errors.New("用法: nekolibrary books list|show <id>")
 	}
 
 	s, err := openStore(ctx)
@@ -450,6 +455,51 @@ func cmdBooks(ctx context.Context, args []string) error {
 		fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%d\n", b.ID, b.Title, author, len(files), chapters)
 	}
 	return w.Flush()
+}
+
+func booksShow(ctx context.Context, args []string) error {
+	if len(args) < 1 {
+		return errors.New("用法: nekolibrary books show <id>")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return fmt.Errorf("书籍 id 必须是数字: %w", err)
+	}
+
+	s, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	svc := core.New(s, core.Options{LibraryRoot: config.Load().LibraryRoot})
+	detail, err := svc.BookDetail(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("书名: %s\n", detail.Book.Title)
+	if detail.Book.Author != "" {
+		fmt.Printf("作者: %s\n", detail.Book.Author)
+	}
+	if detail.Book.Language != "" {
+		fmt.Printf("语言: %s\n", detail.Book.Language)
+	}
+	if detail.Book.Identifier != "" {
+		fmt.Printf("标识: %s\n", detail.Book.Identifier)
+	}
+
+	fmt.Println("文件:")
+	for _, f := range detail.Files {
+		fmt.Printf("  [%s] %s  %d 字节  封面=%q  页数=%d\n",
+			f.Format, f.Path, f.SizeBytes, f.CoverHref, f.PageCount)
+	}
+
+	fmt.Println("章节:")
+	for _, c := range detail.Chapters {
+		fmt.Printf("  %3d  %s  (%d 字)\n", c.Ordinal, c.Title, c.CharCount)
+	}
+	return nil
 }
 
 // lastAdminGuard 阻止把最后一个启用的管理员降级、停用或删除。
