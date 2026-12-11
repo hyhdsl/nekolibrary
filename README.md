@@ -122,6 +122,27 @@ nekolibrary> lang en
 
 优先级：--lang > NEKOLIBRARY_LANG > LC_ALL > LANG > zh-CN。缺 key 时回退中文，再回退 key 本身。
 
+## helper 内部服务
+
+Web 面板只与 helper 通信，helper 再调用 core。
+
+~~~bash
+docker compose up -d helper     # 监听 127.0.0.1:7070
+curl -s 127.0.0.1:7070/internal/health
+~~~
+
+| 方法 | 路径 | 鉴权 |
+| --- | --- | --- |
+| GET | /internal/health | 无 |
+| POST | /internal/login | 无 |
+| GET | /internal/books、/internal/books/{id} | 登录 |
+| GET | /internal/chapters/{id}/content?bookId= | 登录 |
+| GET | /internal/continue | 登录 |
+| POST | /internal/progress | 登录 |
+| POST | /internal/scan | 管理员 |
+
+鉴权用 `Authorization: Bearer <token>` 或 Cookie `nekolibrary_session`；错误体是 {code, message}，code 与 core 错误码一致。
+
 ## 安全
 
 仓库启用 gitleaks：CI 在每次 push/PR 扫全历史；本地用 scripts/gitleaks 跑（docker 化）。可选 pre-commit 钩子在 .githooks/，用 git config core.hooksPath .githooks 启用。
