@@ -10,20 +10,21 @@ type Code string
 
 // 错误码清单。
 const (
-	CodeBadCredentials = "bad_credentials"
-	CodeUserDisabled   = "user_disabled"
-	CodeSessionInvalid = "session_invalid"
-	CodeNoReadableFile = "no_readable_file"
-	CodeLastAdmin      = "last_admin"
-	CodeNoLibraryRoot  = "no_library_root"
-	CodeInvalidRole    = "invalid_role"
-	CodeDBUnavailable  = "db_unavailable"
-	CodeSettingMissing = "setting_not_found"
-	CodeUserMissing    = "user_not_found"
-	CodeChapterMissing = "chapter_not_found"
-	CodeBookMissing    = "book_not_found"
-	CodeForbidden      = "forbidden"
-	CodeCoverMissing   = "cover_unavailable"
+	CodeBadCredentials   = "bad_credentials"
+	CodeUserDisabled     = "user_disabled"
+	CodeSessionInvalid   = "session_invalid"
+	CodeNoReadableFile   = "no_readable_file"
+	CodeLastAdmin        = "last_admin"
+	CodeNoLibraryRoot    = "no_library_root"
+	CodeInvalidRole      = "invalid_role"
+	CodeDBUnavailable    = "db_unavailable"
+	CodeSettingMissing   = "setting_not_found"
+	CodeUserMissing      = "user_not_found"
+	CodeChapterMissing   = "chapter_not_found"
+	CodeBookMissing      = "book_not_found"
+	CodeForbidden        = "forbidden"
+	CodeCoverMissing     = "cover_unavailable"
+	CodePasswordMismatch = "password_mismatch"
 )
 
 // CodedError 携带错误码与可选参数，Msg 是给日志看的回退文本。

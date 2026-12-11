@@ -205,3 +205,109 @@ func TestHelperAuthAndFlow(t *testing.T) {
 		t.Fatalf("继续阅读数量 = %d，期望 1", len(cont))
 	}
 }
+
+func TestHelperMeAndCover(t *testing.T) {
+	srv, svc, root := newHelper(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	if err := os.WriteFile(filepath.Join(root, "封面书.txt"), []byte("第一章\n正文。\n"), 0o644); err != nil {
+		t.Fatalf("写书: %v", err)
+	}
+
+	adminToken := login(t, ts, "admin", "admin-pw")
+	readerToken := login(t, ts, "reader", "reader-pw")
+
+	resp, payload := doJSON(t, ts, http.MethodGet, "/internal/me", readerToken, nil)
+	if resp.StatusCode != http.StatusOK || payload["username"] != "reader" {
+		t.Fatalf("me = %d %v", resp.StatusCode, payload)
+	}
+
+	resp, payload = doJSON(t, ts, http.MethodPatch, "/internal/me/profile", readerToken, map[string]any{
+		"displayName": "读者", "email": "r@example.com",
+	})
+	if resp.StatusCode != http.StatusOK || payload["displayName"] != "读者" {
+		t.Fatalf("profile = %d %v", resp.StatusCode, payload)
+	}
+
+	resp, _ = doJSON(t, ts, http.MethodPut, "/internal/me/settings/reader.font_size", readerToken, map[string]any{"value": "18"})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("set setting = %d", resp.StatusCode)
+	}
+	resp, payload = doJSON(t, ts, http.MethodGet, "/internal/me/settings", readerToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list settings = %d", resp.StatusCode)
+	}
+	items, _ := payload["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("设置数 = %d", len(items))
+	}
+
+	resp, _ = doJSON(t, ts, http.MethodGet, "/internal/me/sessions", readerToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("sessions = %d", resp.StatusCode)
+	}
+	var sessItems []any
+	_, payload = doJSON(t, ts, http.MethodGet, "/internal/me/sessions", readerToken, nil)
+	sessItems, _ = payload["items"].([]any)
+	if len(sessItems) < 1 {
+		t.Fatalf("会话数 = %d", len(sessItems))
+	}
+	firstID := sessItems[0].(map[string]any)["id"].(string)
+	resp, _ = doJSON(t, ts, http.MethodDelete, "/internal/me/sessions/"+firstID, readerToken, nil)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("revoke session = %d", resp.StatusCode)
+	}
+
+	// 刚注销的可能是当前令牌自己的会话，重新登录拿一个新令牌
+	readerToken = login(t, ts, "reader", "reader-pw")
+
+	// 扫描 + 设置封面后通过 HTTP 取图
+	resp, _ = doJSON(t, ts, http.MethodPost, "/internal/scan", adminToken, map[string]any{})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("scan = %d", resp.StatusCode)
+	}
+	_, payload = doJSON(t, ts, http.MethodGet, "/internal/books", readerToken, nil)
+	books, _ := payload["items"].([]any)
+	if len(books) < 1 {
+		t.Fatalf("书目为空")
+	}
+	bookID := int64(books[0].(map[string]any)["id"].(float64))
+
+	pngPath := filepath.Join(t.TempDir(), "c.png")
+	if err := os.WriteFile(pngPath, []byte("\x89PNG\r\n\x1a\n"), 0o644); err != nil {
+		t.Fatalf("写 png: %v", err)
+	}
+	if _, err := svc.SetBookCover(context.Background(), core.Actor{Username: "test", Role: core.RoleAdmin}, bookID, pngPath); err != nil {
+		t.Fatalf("SetBookCover: %v", err)
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/internal/books/"+strconv.FormatInt(bookID, 10)+"/cover", nil)
+	req.Header.Set("Authorization", "Bearer "+readerToken)
+	coverResp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatalf("取封面: %v", err)
+	}
+	defer func() { _ = coverResp.Body.Close() }()
+	if coverResp.StatusCode != http.StatusOK || coverResp.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("封面响应 = %d %q", coverResp.StatusCode, coverResp.Header.Get("Content-Type"))
+	}
+
+	// 改密：旧密码错误 400，正确后会话全部失效
+	resp, _ = doJSON(t, ts, http.MethodPost, "/internal/me/password", adminToken, map[string]any{
+		"oldPassword": "wrong", "newPassword": "x1",
+	})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("错误旧密码状态 = %d", resp.StatusCode)
+	}
+	resp, _ = doJSON(t, ts, http.MethodPost, "/internal/me/password", adminToken, map[string]any{
+		"oldPassword": "admin-pw", "newPassword": "admin-pw2",
+	})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("改密状态 = %d", resp.StatusCode)
+	}
+	resp, _ = doJSON(t, ts, http.MethodGet, "/internal/me", adminToken, nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("改密后旧令牌状态 = %d", resp.StatusCode)
+	}
+}

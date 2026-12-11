@@ -48,6 +48,16 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /internal/continue", s.auth(s.handleContinueReading))
 	s.mux.Handle("POST /internal/progress", s.auth(s.handleSetProgress))
 	s.mux.Handle("POST /internal/scan", s.auth(s.requireAdmin(s.handleScan)))
+
+	s.mux.Handle("GET /internal/me", s.auth(s.handleMe))
+	s.mux.Handle("PATCH /internal/me/profile", s.auth(s.handleUpdateProfile))
+	s.mux.Handle("POST /internal/me/password", s.auth(s.handleChangePassword))
+	s.mux.Handle("GET /internal/me/settings", s.auth(s.handleListMySettings))
+	s.mux.Handle("PUT /internal/me/settings/{name}", s.auth(s.handleSetMySetting))
+	s.mux.Handle("DELETE /internal/me/settings/{name}", s.auth(s.handleDeleteMySetting))
+	s.mux.Handle("GET /internal/me/sessions", s.auth(s.handleListMySessions))
+	s.mux.Handle("DELETE /internal/me/sessions/{id}", s.auth(s.handleRevokeMySession))
+	s.mux.Handle("GET /internal/books/{id}/cover", s.auth(s.handleBookCover))
 }
 
 type authedHandler func(http.ResponseWriter, *http.Request, core.User)
@@ -136,6 +146,10 @@ func statusFor(err error) int {
 			return http.StatusNotFound
 		case core.CodeLastAdmin:
 			return http.StatusConflict
+		case core.CodePasswordMismatch:
+			return http.StatusBadRequest
+		case core.CodeCoverMissing:
+			return http.StatusNotFound
 		}
 	}
 	if errors.Is(err, context.Canceled) {

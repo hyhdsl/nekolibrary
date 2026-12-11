@@ -154,6 +154,11 @@ curl -s 127.0.0.1:7070/internal/health
 | GET | /internal/continue | 登录 |
 | POST | /internal/progress | 登录 |
 | POST | /internal/scan | 管理员 |
+| GET/PATCH | /internal/me、/internal/me/profile | 登录 |
+| POST | /internal/me/password | 登录 |
+| GET/PUT/DELETE | /internal/me/settings[/{name}] | 登录 |
+| GET/DELETE | /internal/me/sessions[/{id}] | 登录 |
+| GET | /internal/books/{id}/cover | 登录 |
 
 鉴权用 `Authorization: Bearer <token>` 或 Cookie `nekolibrary_session`；错误体是 {code, message}，code 与 core 错误码一致。
 

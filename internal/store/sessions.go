@@ -134,3 +134,37 @@ func scanSession(row rowScanner) (Session, error) {
 	sess.ExpiresAt = time.Unix(expiry, 0)
 	return sess, nil
 }
+
+// ListSessionsByUser 列出某用户的全部会话，最近的在前。
+func (s *Store) ListSessionsByUser(ctx context.Context, userID uuidv7.UUID) ([]Session, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT "+sessionColumns+" FROM sessions WHERE user_id = ? ORDER BY created_at DESC", userID.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("store: list user sessions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Session
+	for rows.Next() {
+		sess, err := scanSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sess)
+	}
+	return out, rows.Err()
+}
+
+// DeleteUserSessionByID 只删除属于该用户的会话，避免越权踢人。
+func (s *Store) DeleteUserSessionByID(ctx context.Context, userID, sessionID uuidv7.UUID) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		"DELETE FROM sessions WHERE id = ? AND user_id = ?", sessionID.Bytes(), userID.Bytes())
+	if err != nil {
+		return false, fmt.Errorf("store: delete user session: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: delete user session: rows affected unavailable: %w", err)
+	}
+	return n > 0, nil
+}

@@ -16,13 +16,15 @@ var ErrLastAdmin = &CodedError{Code: CodeLastAdmin, Msg: "core: cannot remove la
 
 // Book、BookFile、Chapter、User、Setting、Progress、Role 是 store 类型的别名。
 type (
-	Book     = store.Book
-	BookFile = store.BookFile
-	Chapter  = store.Chapter
-	User     = store.User
-	Setting  = store.Setting
-	Progress = store.Progress
-	Role     = store.Role
+	Book        = store.Book
+	BookFile    = store.BookFile
+	Chapter     = store.Chapter
+	User        = store.User
+	Setting     = store.Setting
+	Progress    = store.Progress
+	Role        = store.Role
+	UserSetting = store.UserSetting
+	Session     = store.Session
 )
 
 // 常用角色常量。
