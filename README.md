@@ -50,6 +50,7 @@ nekolibrary settings list              列出设置项
 nekolibrary settings get <name>
 nekolibrary settings set <name> <value>
 nekolibrary settings del <name>
+nekolibrary books edit|delete、library prune、users passwd、db info、backup
 ~~~
 
 ### 交互 shell

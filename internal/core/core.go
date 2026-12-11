@@ -53,7 +53,10 @@ func (s *Service) Store() *store.Store { return s.store }
 func (s *Service) LibraryRoot() string { return s.root }
 
 // Scan 索引书库；未指定根目录时使用 Service 配置的根目录。
-func (s *Service) Scan(ctx context.Context, root string, dryRun bool) (ScanReport, error) {
+func (s *Service) Scan(ctx context.Context, actor Actor, root string, dryRun bool) (ScanReport, error) {
+	if err := requireAdmin(actor); err != nil {
+		return ScanReport{}, err
+	}
 	if root == "" {
 		root = s.root
 	}

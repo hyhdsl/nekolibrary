@@ -111,7 +111,10 @@ type NewUser struct {
 }
 
 // CreateUser 创建账号。
-func (s *Service) CreateUser(ctx context.Context, in NewUser) (User, error) {
+func (s *Service) CreateUser(ctx context.Context, actor Actor, in NewUser) (User, error) {
+	if err := requireAdmin(actor); err != nil {
+		return User{}, err
+	}
 	if in.Role == "" {
 		in.Role = RoleUser
 	}
@@ -138,7 +141,10 @@ func (s *Service) CreateUser(ctx context.Context, in NewUser) (User, error) {
 }
 
 // ListUsers 列出用户。
-func (s *Service) ListUsers(ctx context.Context, limit, offset int) ([]User, error) {
+func (s *Service) ListUsers(ctx context.Context, actor Actor, limit, offset int) ([]User, error) {
+	if err := requireAdmin(actor); err != nil {
+		return nil, err
+	}
 	return s.store.ListUsers(ctx, limit, offset)
 }
 
@@ -148,7 +154,10 @@ func (s *Service) FindUser(ctx context.Context, username string) (User, error) {
 }
 
 // SetUserRole 修改角色，并阻止把最后一个启用的管理员降级。
-func (s *Service) SetUserRole(ctx context.Context, username string, role Role) (User, error) {
+func (s *Service) SetUserRole(ctx context.Context, actor Actor, username string, role Role) (User, error) {
+	if err := requireAdmin(actor); err != nil {
+		return User{}, err
+	}
 	if !role.Valid() {
 		return User{}, fmt.Errorf("%w: %s", store.ErrInvalidRole, role)
 	}
@@ -169,7 +178,10 @@ func (s *Service) SetUserRole(ctx context.Context, username string, role Role) (
 }
 
 // SetUserActive 启用或停用账号；停用时注销其全部会话。
-func (s *Service) SetUserActive(ctx context.Context, username string, active bool) (User, error) {
+func (s *Service) SetUserActive(ctx context.Context, actor Actor, username string, active bool) (User, error) {
+	if err := requireAdmin(actor); err != nil {
+		return User{}, err
+	}
 	user, err := s.store.GetUserByUsername(ctx, username)
 	if err != nil {
 		return User{}, err
@@ -191,7 +203,10 @@ func (s *Service) SetUserActive(ctx context.Context, username string, active boo
 }
 
 // DeleteUser 删除账号，并阻止删除最后一个启用的管理员。
-func (s *Service) DeleteUser(ctx context.Context, username string) error {
+func (s *Service) DeleteUser(ctx context.Context, actor Actor, username string) error {
+	if err := requireAdmin(actor); err != nil {
+		return err
+	}
 	user, err := s.store.GetUserByUsername(ctx, username)
 	if err != nil {
 		return err
@@ -211,7 +226,10 @@ func (s *Service) DeleteUser(ctx context.Context, username string) error {
 }
 
 // RevokeUserSessions 让某用户的全部会话失效，返回删除条数。
-func (s *Service) RevokeUserSessions(ctx context.Context, username string) (int64, error) {
+func (s *Service) RevokeUserSessions(ctx context.Context, actor Actor, username string) (int64, error) {
+	if err := requireAdmin(actor); err != nil {
+		return 0, err
+	}
 	user, err := s.store.GetUserByUsername(ctx, username)
 	if err != nil {
 		return 0, err
@@ -219,8 +237,11 @@ func (s *Service) RevokeUserSessions(ctx context.Context, username string) (int6
 	return s.store.DeleteUserSessions(ctx, user.ID)
 }
 
-// CountAdmins 返回启用的管理员数量。
-func (s *Service) CountAdmins(ctx context.Context) (int, error) {
+// CountAdmins 返回启用的管理员数量（管理员）。
+func (s *Service) CountAdmins(ctx context.Context, actor Actor) (int, error) {
+	if err := requireAdmin(actor); err != nil {
+		return 0, err
+	}
 	return s.store.CountAdmins(ctx)
 }
 

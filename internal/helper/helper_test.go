@@ -38,12 +38,12 @@ func newHelper(t *testing.T) (*Server, *core.Service, string) {
 		t.Fatalf("迁移: %v", err)
 	}
 
-	if _, err := svc.CreateUser(context.Background(), core.NewUser{
+	if _, err := svc.CreateUser(context.Background(), core.Actor{Username: "test", Role: core.RoleAdmin}, core.NewUser{
 		Username: "admin", Password: "admin-pw", Role: core.RoleAdmin,
 	}); err != nil {
 		t.Fatalf("创建管理员: %v", err)
 	}
-	if _, err := svc.CreateUser(context.Background(), core.NewUser{
+	if _, err := svc.CreateUser(context.Background(), core.Actor{Username: "test", Role: core.RoleAdmin}, core.NewUser{
 		Username: "reader", Password: "reader-pw", Role: core.RoleUser,
 	}); err != nil {
 		t.Fatalf("创建普通用户: %v", err)

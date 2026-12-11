@@ -105,6 +105,16 @@ const (
 	MsgUsersHeader = "cli.users.header"
 	MsgUsersRow    = "cli.users.row"
 
+	MsgBookUpdated       = "cli.books.updated"
+	MsgBookDeleted       = "cli.books.deleted"
+	MsgBookDeleteConfirm = "err.book_delete_confirm"
+	MsgPruneDone         = "cli.prune.done"
+	MsgUserPasswordReset = "cli.user.password_reset"
+	MsgDBInfoHead        = "cli.db.info.head"
+	MsgDBInfoLine        = "cli.db.info.line"
+	MsgDBInfoFile        = "cli.db.info.file"
+	MsgBackupDone        = "cli.backup.done"
+
 	MsgLangSwitched = "cli.lang.switched"
 )
 

@@ -46,6 +46,11 @@ func (s *Session) SetLang(l i18n.Lang) { s.lang = l }
 // T 翻译一个文案 key。
 func (s *Session) T(key string, args ...any) string { return i18n.T(s.lang, key, args...) }
 
+// Actor 返回本机管理员身份；CLI 是受信任的本地进程。
+func (s *Session) Actor() core.Actor {
+	return core.Actor{Username: "local", Role: core.RoleAdmin}
+}
+
 // Service 懒加载数据库连接。
 func (s *Session) Service() (*core.Service, error) {
 	if s.svc != nil {

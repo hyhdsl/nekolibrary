@@ -21,6 +21,9 @@ func (d sqliteDialect) DSN() string {
 
 func (d sqliteDialect) Placeholder(n int) string { return "?" }
 
+// DataFile 返回 SQLite 数据文件路径。
+func (d sqliteDialect) DataFile() (string, bool) { return d.path, true }
+
 func (d sqliteDialect) NowExpr() string { return "unixepoch()" }
 
 func (d sqliteDialect) SettingUpsertSQL() string {

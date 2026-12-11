@@ -186,14 +186,14 @@ func (s *Server) handleSetProgress(w http.ResponseWriter, r *http.Request, user 
 	writeJSON(w, http.StatusNoContent, nil)
 }
 
-func (s *Server) handleScan(w http.ResponseWriter, r *http.Request, _ core.User) {
+func (s *Server) handleScan(w http.ResponseWriter, r *http.Request, user core.User) {
 	body, err := decodeBody(r)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "invalid json"})
 		return
 	}
 
-	report, err := s.svc.Scan(r.Context(), bodyString(body, "root"), bodyBool(body, "dryRun"))
+	report, err := s.svc.Scan(r.Context(), core.ActorFromUser(user), bodyString(body, "root"), bodyBool(body, "dryRun"))
 	if err != nil {
 		writeError(w, err)
 		return

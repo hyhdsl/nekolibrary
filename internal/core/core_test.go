@@ -16,6 +16,8 @@ import (
 	"github.com/hyhdsl/nekolibrary/internal/store"
 )
 
+func testAdmin() Actor { return Actor{Username: "test-admin", Role: RoleAdmin} }
+
 func newTestService(t *testing.T) (*Service, string) {
 	t.Helper()
 
@@ -117,7 +119,7 @@ func TestScanAndChapterContent(t *testing.T) {
 	writeTXTBook(t, root, "山与海.txt", "第一章 海\n海的正文。\n第二章 山\n山的正文。\n")
 	writeEPUBBook(t, root, "epub.epub")
 
-	report, err := svc.Scan(ctx, "", false)
+	report, err := svc.Scan(ctx, testAdmin(), "", false)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -173,7 +175,7 @@ func TestChapterContentErrors(t *testing.T) {
 	svc, root := newTestService(t)
 
 	writeTXTBook(t, root, "a.txt", "第一章 A\n正文。\n")
-	if _, err := svc.Scan(ctx, "", false); err != nil {
+	if _, err := svc.Scan(ctx, testAdmin(), "", false); err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
 	book := findBookByTitle(t, svc, "a")
@@ -236,7 +238,7 @@ func TestProgressAndContinueReading(t *testing.T) {
 	svc, root := newTestService(t)
 
 	writeTXTBook(t, root, "进度书.txt", "第一章 P\n正文。\n")
-	if _, err := svc.Scan(ctx, "", false); err != nil {
+	if _, err := svc.Scan(ctx, testAdmin(), "", false); err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
 	book := findBookByTitle(t, svc, "进度书")

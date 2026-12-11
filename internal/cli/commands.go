@@ -6,9 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/hyhdsl/nekolibrary/internal/config"
 	"github.com/hyhdsl/nekolibrary/internal/core"
@@ -61,7 +64,13 @@ func init() {
 		{Name: "users delete", Usage: "users delete <username>", Run: cmdUsersDelete},
 		{Name: "books list", Run: cmdBooksList},
 		{Name: "books show", Usage: "books show <id>", Run: cmdBooksShow},
+		{Name: "books edit", Usage: "books edit <id> [--title T] [--author A] [--language L] [--identifier I] [--description D]", Run: cmdBooksEdit},
+		{Name: "books delete", Usage: "books delete <id> --yes", Run: cmdBooksDelete},
 		{Name: "library scan", Usage: "library scan [--root DIR] [--dry-run]", Run: cmdLibraryScan},
+		{Name: "library prune", Usage: "library prune [--root DIR]", Run: cmdLibraryPrune},
+		{Name: "users passwd", Usage: "users passwd <username> --password <p>", Run: cmdUsersPasswd},
+		{Name: "db info", Run: cmdDBInfo},
+		{Name: "backup", Usage: "backup [--out FILE]", Run: cmdBackup},
 		{Name: "ls", Usage: "ls [book-id]", Run: cmdListShort},
 		{Name: "use root", Usage: "use root <path>", Run: cmdUseRoot},
 		{Name: "use db", Usage: "use db sqlite|mysql [path|dsn]", Run: cmdUseDB},
@@ -265,7 +274,7 @@ func cmdUsersCreate(s *Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	user, err := svc.CreateUser(s.ctx, core.NewUser{
+	user, err := svc.CreateUser(s.ctx, s.Actor(), core.NewUser{
 		Username: *username, Password: *password,
 		DisplayName: *displayName, Email: *email, Role: parsedRole,
 	})
@@ -281,7 +290,7 @@ func cmdUsersList(s *Session, _ []string) error {
 	if err != nil {
 		return err
 	}
-	users, err := svc.ListUsers(s.ctx, 200, 0)
+	users, err := svc.ListUsers(s.ctx, s.Actor(), 200, 0)
 	if err != nil {
 		return err
 	}
@@ -306,7 +315,7 @@ func cmdUsersRole(s *Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	user, err := svc.SetUserRole(s.ctx, args[0], role)
+	user, err := svc.SetUserRole(s.ctx, s.Actor(), args[0], role)
 	if err != nil {
 		return err
 	}
@@ -325,7 +334,7 @@ func setUserActive(s *Session, args []string, active bool) error {
 	if err != nil {
 		return err
 	}
-	user, err := svc.SetUserActive(s.ctx, args[0], active)
+	user, err := svc.SetUserActive(s.ctx, s.Actor(), args[0], active)
 	if err != nil {
 		return err
 	}
@@ -345,7 +354,7 @@ func cmdUsersRevoke(s *Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	n, err := svc.RevokeUserSessions(s.ctx, args[0])
+	n, err := svc.RevokeUserSessions(s.ctx, s.Actor(), args[0])
 	if err != nil {
 		return err
 	}
@@ -361,7 +370,7 @@ func cmdUsersDelete(s *Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := svc.DeleteUser(s.ctx, args[0]); err != nil {
+	if err := svc.DeleteUser(s.ctx, s.Actor(), args[0]); err != nil {
 		return err
 	}
 	fmt.Fprintf(s.out, s.T(i18n.MsgUserDeleted)+"\n", args[0])
@@ -442,7 +451,7 @@ func cmdLibraryScan(s *Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	report, err := svc.Scan(s.ctx, *root, *dryRun)
+	report, err := svc.Scan(s.ctx, s.Actor(), *root, *dryRun)
 	if err != nil {
 		return err
 	}
@@ -452,6 +461,182 @@ func cmdLibraryScan(s *Session, args []string) error {
 	for _, e := range report.Errors {
 		fmt.Fprintf(s.errOut, s.T(i18n.MsgScanItem)+"\n", e.Error())
 	}
+	return nil
+}
+
+func cmdBooksEdit(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "books edit <id> [--title T] [--author A] [--language L] [--identifier I] [--description D]")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	detail, err := svc.BookDetail(s.ctx, id)
+	if err != nil {
+		return err
+	}
+	book := detail.Book
+
+	flags := flag.NewFlagSet("books edit", flag.ContinueOnError)
+	flags.SetOutput(s.errOut)
+	title := flags.String("title", book.Title, "title")
+	author := flags.String("author", book.Author, "author")
+	language := flags.String("language", book.Language, "language")
+	identifier := flags.String("identifier", book.Identifier, "identifier")
+	description := flags.String("description", book.Description, "description")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+
+	book.Title = *title
+	book.Author = *author
+	book.Language = *language
+	book.Identifier = *identifier
+	book.Description = *description
+
+	updated, err := svc.UpdateBook(s.ctx, s.Actor(), book)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgBookUpdated)+"\n", updated.ID)
+	return nil
+}
+
+func cmdBooksDelete(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "books delete <id> --yes")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	flags := flag.NewFlagSet("books delete", flag.ContinueOnError)
+	flags.SetOutput(s.errOut)
+	yes := flags.Bool("yes", false, "confirm deletion")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if !*yes {
+		return errors.New(s.T(i18n.MsgBookDeleteConfirm, id))
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	if err := svc.DeleteBook(s.ctx, s.Actor(), id); err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgBookDeleted)+"\n", id)
+	return nil
+}
+
+func cmdLibraryPrune(s *Session, args []string) error {
+	flags := flag.NewFlagSet("library prune", flag.ContinueOnError)
+	flags.SetOutput(s.errOut)
+	root := flags.String("root", s.cfg.LibraryRoot, "library root")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	report, err := svc.PruneLibrary(s.ctx, s.Actor(), *root)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgPruneDone)+"\n",
+		report.Checked, report.Missing, report.RemovedFiles, report.RemovedBooks)
+	return nil
+}
+
+func cmdUsersPasswd(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "users passwd <username> --password <p>")
+	}
+
+	flags := flag.NewFlagSet("users passwd", flag.ContinueOnError)
+	flags.SetOutput(s.errOut)
+	password := flags.String("password", "", "new password")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *password == "" {
+		return usageError(s, "users passwd <username> --password <p>")
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	if err := svc.ResetUserPassword(s.ctx, s.Actor(), args[0], *password); err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgUserPasswordReset)+"\n", args[0])
+	return nil
+}
+
+func cmdDBInfo(s *Session, _ []string) error {
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	info, err := svc.Info(s.ctx, s.Actor())
+	if err != nil {
+		return err
+	}
+
+	fmt.Fprintf(s.out, s.T(i18n.MsgDBInfoHead)+"\n", info.Dialect, info.SchemaVersion)
+
+	names := make([]string, 0, len(info.Counts))
+	for name := range info.Counts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	w := tabwriter.NewWriter(s.out, 0, 4, 2, ' ', 0)
+	for _, name := range names {
+		fmt.Fprintf(w, s.T(i18n.MsgDBInfoLine)+"\n", name, info.Counts[name])
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if info.DataFile != "" {
+		fmt.Fprintf(s.out, s.T(i18n.MsgDBInfoFile)+"\n", info.DataFile, info.DataFileBytes)
+	}
+	return nil
+}
+
+func cmdBackup(s *Session, args []string) error {
+	flags := flag.NewFlagSet("backup", flag.ContinueOnError)
+	flags.SetOutput(s.errOut)
+	out := flags.String("out", "", "destination file")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+
+	dest := *out
+	if dest == "" {
+		dest = filepath.Join("var", "backup-"+time.Now().Format("20060102-150405")+".db")
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	if err := svc.Backup(s.ctx, s.Actor(), dest); err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgBackupDone)+"\n", dest)
 	return nil
 }
 

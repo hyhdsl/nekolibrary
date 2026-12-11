@@ -25,7 +25,7 @@ func TestScanIndexesLibrary(t *testing.T) {
 		t.Fatalf("写 jpg: %v", err)
 	}
 
-	report, err := svc.Scan(ctx, "", false)
+	report, err := svc.Scan(ctx, testAdmin(), "", false)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestScanIndexesLibrary(t *testing.T) {
 		}
 	}
 
-	second, err := svc.Scan(ctx, "", false)
+	second, err := svc.Scan(ctx, testAdmin(), "", false)
 	if err != nil {
 		t.Fatalf("第二次 Scan: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestScanIndexesLibrary(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "plain-copy.txt"), src, 0o644); err != nil {
 		t.Fatalf("写副本: %v", err)
 	}
-	third, err := svc.Scan(ctx, "", false)
+	third, err := svc.Scan(ctx, testAdmin(), "", false)
 	if err != nil {
 		t.Fatalf("第三次 Scan: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestScanDryRunDoesNotWrite(t *testing.T) {
 	svc, root := newTestService(t)
 	writeEPUBBook(t, root, "dry.epub")
 
-	report, err := svc.Scan(ctx, "", true)
+	report, err := svc.Scan(ctx, testAdmin(), "", true)
 	if err != nil {
 		t.Fatalf("dry-run Scan: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestScanDryRunDoesNotWrite(t *testing.T) {
 func TestScanRejectsMissingRoot(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := newTestService(t)
-	if _, err := svc.Scan(ctx, filepath.Join(t.TempDir(), "nope"), false); err == nil {
+	if _, err := svc.Scan(ctx, testAdmin(), filepath.Join(t.TempDir(), "nope"), false); err == nil {
 		t.Fatal("不存在的根目录应报错")
 	}
 }

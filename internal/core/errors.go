@@ -22,6 +22,7 @@ const (
 	CodeUserMissing    = "user_not_found"
 	CodeChapterMissing = "chapter_not_found"
 	CodeBookMissing    = "book_not_found"
+	CodeForbidden      = "forbidden"
 )
 
 // CodedError 携带错误码与可选参数，Msg 是给日志看的回退文本。
