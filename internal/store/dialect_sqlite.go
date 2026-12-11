@@ -33,6 +33,14 @@ func (d sqliteDialect) UserSettingUpsertSQL() string {
 		"ON CONFLICT(user_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
 }
 
+func (d sqliteDialect) ProgressUpsertSQL() string {
+	return "INSERT INTO reading_progress (user_id, book_id, chapter_id, char_offset, percent_permille, updated_at) " +
+		"VALUES (?, ?, ?, ?, ?, unixepoch()) " +
+		"ON CONFLICT(user_id, book_id) DO UPDATE SET " +
+		"chapter_id = excluded.chapter_id, char_offset = excluded.char_offset, " +
+		"percent_permille = excluded.percent_permille, updated_at = excluded.updated_at"
+}
+
 func (d sqliteDialect) SchemaMigrationsDDL() string {
 	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
 		"version INTEGER PRIMARY KEY, " +

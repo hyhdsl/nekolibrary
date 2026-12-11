@@ -24,6 +24,13 @@ func (d mysqlDialect) UserSettingUpsertSQL() string {
 		"ON DUPLICATE KEY UPDATE value = new.value, updated_at = new.updated_at"
 }
 
+func (d mysqlDialect) ProgressUpsertSQL() string {
+	return "INSERT INTO reading_progress (user_id, book_id, chapter_id, char_offset, percent_permille, updated_at) " +
+		"VALUES (?, ?, ?, ?, ?, UNIX_TIMESTAMP()) AS new " +
+		"ON DUPLICATE KEY UPDATE chapter_id = new.chapter_id, char_offset = new.char_offset, " +
+		"percent_permille = new.percent_permille, updated_at = new.updated_at"
+}
+
 func (d mysqlDialect) SchemaMigrationsDDL() string {
 	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
 		"version INT NOT NULL PRIMARY KEY, " +

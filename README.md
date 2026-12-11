@@ -70,6 +70,17 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
 
+## 章节与阅读进度
+
+~~~text
+chapters         id / book_id / ordinal / title / href / depth / char_count
+reading_progress user_id + book_id（复合主键）/ chapter_id / char_offset / percent_permille
+~~~
+
+- 章节只存结构（标题、路径、层级、字数），正文不入库，阅读时从原文件解析。
+- 导入时先用事务整体替换这本书的章节。
+- 进度每 (user, book) 一行覆盖写，挂在书上；换格式用千分比回填，不会丢位置。
+
 ## 用户与认证
 
 单租户多用户：管理员与普通用户同一张表，靠 role 区分（admin / user）。

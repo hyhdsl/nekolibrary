@@ -184,3 +184,79 @@ func TestMySQLUsers(t *testing.T) {
 		t.Fatal("删用户后个人设置应被级联删除")
 	}
 }
+
+// TestMySQLProgress 验证章节整体替换、进度覆盖写与 (user, book) 复合主键。
+func TestMySQLProgress(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, Config{Driver: "mysql", DSN: mysqlDSN(t)})
+	if err != nil {
+		t.Fatalf("Open mysql: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	suffix := time.Now().Format("150405")
+	userID, err := s.CreateUser(ctx, User{Username: "mprogress_" + suffix, PasswordHash: "x"})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	t.Cleanup(func() { _, _ = s.DeleteUser(context.Background(), userID) })
+
+	bookID, err := s.CreateBook(ctx, Book{Title: "mysql 进度 " + suffix})
+	if err != nil {
+		t.Fatalf("CreateBook: %v", err)
+	}
+	t.Cleanup(func() { _, _ = s.DeleteBook(context.Background(), bookID) })
+
+	if _, err := s.ReplaceChapters(ctx, bookID, []Chapter{
+		{Ordinal: 0, Title: "第一章", Href: "1.xhtml"},
+		{Ordinal: 1, Title: "第二章", Href: "2.xhtml"},
+	}); err != nil {
+		t.Fatalf("ReplaceChapters: %v", err)
+	}
+
+	chapters, err := s.ListChapters(ctx, bookID)
+	if err != nil {
+		t.Fatalf("ListChapters: %v", err)
+	}
+	if len(chapters) != 2 {
+		t.Fatalf("章节数 = %d，期望 2", len(chapters))
+	}
+
+	chapterID := chapters[1].ID
+	if err := s.SetProgress(ctx, Progress{
+		UserID: userID, BookID: bookID, ChapterID: &chapterID,
+		CharOffset: 256, PercentPermille: 618,
+	}); err != nil {
+		t.Fatalf("SetProgress: %v", err)
+	}
+
+	if err := s.SetProgress(ctx, Progress{
+		UserID: userID, BookID: bookID, ChapterID: &chapterID,
+		CharOffset: 300, PercentPermille: 640,
+	}); err != nil {
+		t.Fatalf("覆盖 SetProgress: %v", err)
+	}
+
+	got, err := s.GetProgress(ctx, userID, bookID)
+	if err != nil {
+		t.Fatalf("GetProgress: %v", err)
+	}
+	if got.CharOffset != 300 || got.PercentPermille != 640 {
+		t.Fatalf("覆盖写未生效: %+v", got)
+	}
+
+	// (user, book) 复合主键：只应有一行
+	var count int
+	if err := s.DB().QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM reading_progress WHERE user_id = ? AND book_id = ?",
+		userID.Bytes(), bookID).Scan(&count); err != nil {
+		t.Fatalf("统计进度行数: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("进度行数 = %d，期望 1", count)
+	}
+}
