@@ -12,6 +12,8 @@ type Dialect interface {
 	DSN() string
 	// Placeholder 返回第 n 个（从 1 开始）参数占位符。
 	Placeholder(n int) string
+	// NowExpr 返回「当前时间（unix 秒）」的 SQL 表达式。
+	NowExpr() string
 	// SettingUpsertSQL 返回 settings 表的写入或覆盖语句。
 	SettingUpsertSQL() string
 	// SchemaMigrationsDDL 返回建 schema_migrations 表的语句。

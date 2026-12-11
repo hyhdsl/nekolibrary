@@ -21,6 +21,8 @@ func (d sqliteDialect) DSN() string {
 
 func (d sqliteDialect) Placeholder(n int) string { return "?" }
 
+func (d sqliteDialect) NowExpr() string { return "unixepoch()" }
+
 func (d sqliteDialect) SettingUpsertSQL() string {
 	return "INSERT INTO settings (name, value, updated_at) VALUES (?, ?, unixepoch()) " +
 		"ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"

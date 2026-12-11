@@ -61,6 +61,15 @@ docker compose run --rm -T \
   dev go test ./internal/store -run TestMySQLSettings -v
 ~~~
 
+## 数据模型
+
+~~~text
+books        书：title / author / language / identifier / description / cover_path
+book_files   文件：book_id / content_hash / format / size_bytes / path / original_name
+~~~
+
+同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
+
 ## 约定
 
 - 源码通过 bind mount 挂进容器，镜像只提供工具链；改代码不需要重建镜像。
