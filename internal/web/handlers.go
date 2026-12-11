@@ -11,6 +11,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/hyhdsl/nekolibrary/internal/i18n"
@@ -388,7 +389,7 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		"ChapterIndex": idx,
 		"Book":      map[string]any{"ID": bookID, "Title": detail.Book.Title},
 		"Chapter":   map[string]any{"ID": chapterID, "Title": detail.Chapters[idx].Title},
-		"Text":      content.Text,
+		"Paragraphs": paragraphsOf(content.Text, detail.Chapters[idx].Title),
 		"Prev":      prev,
 		"Next":      next,
 		"Position":  idx + 1,
@@ -742,6 +743,37 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		"User":      user,
 		"Immersive": true,
 	})
+}
+
+
+// paragraphsOf 把章节正文按行拆成段落；空行丢弃，重复的标题行跳过。
+func paragraphsOf(text, title string) []string {
+	raw := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	out := make([]string, 0, len(raw))
+	heading := strings.TrimSpace(title)
+	droppedHeading := false
+	for _, line := range raw {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if !droppedHeading && heading != "" && stripSpaces(line) == stripSpaces(heading) {
+			// 章节正文常把标题重复写一遍，开头连续的标题行都跳过。
+			continue
+		}
+		droppedHeading = true
+		out = append(out, line)
+	}
+	return out
+}
+
+func stripSpaces(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func initialOf(title string) string {

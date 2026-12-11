@@ -126,6 +126,8 @@ var catalogZH = map[string]string{
 	WebAdminTitle:   "管理后台",
 	WebAdminNote:    "管理后台正在建设中。当前的管理操作仍可通过 CLI 执行。",
 	WebAdminPlanned: "计划模块：仪表盘 · 书库扫描 · 书籍管理 · 用户管理",
+	WebFontSmaller:  "减小字号",
+	WebFontLarger:   "增大字号",
 	WebEngine:            "阅读引擎",
 	WebEngineAuto:        "自动",
 	WebEngineText:        "文本",

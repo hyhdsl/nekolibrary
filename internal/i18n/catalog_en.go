@@ -125,6 +125,8 @@ var catalogEN = map[string]string{
 	WebAdminTitle:   "Admin",
 	WebAdminNote:    "The admin panel is under construction. Administrative actions are still available via the CLI.",
 	WebAdminPlanned: "Planned: dashboard · scan · books · users",
+	WebFontSmaller:  "Smaller text",
+	WebFontLarger:   "Larger text",
 	WebEngine:            "Engine",
 	WebEngineAuto:        "Auto",
 	WebEngineText:        "Text",

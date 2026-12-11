@@ -14,6 +14,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/hyhdsl/nekolibrary/internal/i18n"
@@ -144,6 +145,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if _, ok := data["AssetVersion"]; !ok {
 		data["AssetVersion"] = s.assetVer
 	}
+	data["ReaderFontSize"] = fontSizeOf(r)
 	theme := themeOf(r)
 	data["Theme"] = theme
 	data["ThemeAttr"] = themeAttr(theme)
@@ -288,6 +290,19 @@ func gzipMiddleware(next http.Handler) http.Handler {
 		defer gz.Close()
 		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
 	})
+}
+
+func fontSizeOf(r *http.Request) int {
+	const def, min, max = 18, 14, 30
+	c, err := r.Cookie("nekolibrary_fontsize")
+	if err != nil {
+		return def
+	}
+	n, err := strconv.Atoi(c.Value)
+	if err != nil || n < min || n > max {
+		return def
+	}
+	return n
 }
 
 func themeOf(r *http.Request) string {

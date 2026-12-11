@@ -174,6 +174,8 @@ const (
 	WebAdminTitle   = "web.admin.title"
 	WebAdminNote    = "web.admin.note"
 	WebAdminPlanned = "web.admin.planned"
+	WebFontSmaller  = "web.font.smaller"
+	WebFontLarger   = "web.font.larger"
 	WebEngine       = "web.engine"
 	WebEngineAuto   = "web.engine.auto"
 	WebEngineText   = "web.engine.text"

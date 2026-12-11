@@ -3,6 +3,8 @@
   <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
   <span class="reader-pos muted">{{t "web.reader.pos" .Position .Total}}</span>
   <div class="reader-meta">
+    <button type="button" class="text-btn font-btn" data-font="dec" title="{{t "web.font.smaller"}}">A−</button>
+    <button type="button" class="text-btn font-btn" data-font="inc" title="{{t "web.font.larger"}}">A＋</button>
     <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
       <label class="engine">{{t "web.engine"}}
         <select name="engine" onchange="this.form.submit()">
@@ -83,5 +85,24 @@ document.addEventListener("DOMContentLoaded", function () {
       '</p><p><a class="text-btn" href="?engine=text">' + 'text fallback' + '</a></p></div>';
   });
 });
+</script>
+<script>
+(function () {
+  function current() {
+    var n = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--reader-font-size"), 10);
+    return n >= 10 && n <= 40 ? n : 18;
+  }
+  function apply(px) {
+    px = Math.max(14, Math.min(30, px));
+    document.documentElement.style.setProperty("--reader-font-size", px + "px");
+    document.cookie = "nekolibrary_fontsize=" + px + "; path=/; max-age=31536000; SameSite=Lax";
+    if (window.NekoReadium && window.NekoReadium.setFontSize) window.NekoReadium.setFontSize(px);
+  }
+  document.querySelectorAll("[data-font]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      apply(current() + (btn.dataset.font === "inc" ? 1 : -1));
+    });
+  });
+})();
 </script>
 {{end}}
