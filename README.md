@@ -167,7 +167,8 @@ curl -s 127.0.0.1:7070/internal/health
 已实现骨架（文本阅读引擎）：服务端渲染（html/template + embed）、会话 Cookie、gzip、封面代理、亮/暗主题、中英双语。
 
 ~~~bash
-docker compose up -d helper web    # helper 127.0.0.1:7070，web http://127.0.0.1:7080
+docker compose up -d helper web    # helper 127.0.0.1:17070，web http://127.0.0.1:17080
+# 说明：Windows 保留 7002-7101 端口段，所以宿主机映射用 17070/17080，容器内仍是 7070/7080
 ~~~
 
 - 语言：Accept-Language 或 cookie nekolibrary_lang（zh-CN / en），文案全部走 internal/i18n

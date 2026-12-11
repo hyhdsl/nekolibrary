@@ -40,7 +40,8 @@ services:
       - go-mod-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
     ports:
-      - "127.0.0.1:7070:7070"
+      # 7002-7101 在 Windows 上被系统保留，宿主机映射挪到 17070
+      - "127.0.0.1:17070:7070"
     depends_on:
       mysql:
         condition: service_healthy
@@ -64,7 +65,7 @@ services:
       - go-mod-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
     ports:
-      - "127.0.0.1:7080:7080"
+      - "127.0.0.1:17080:7080"
     depends_on:
       - helper
     command: ["go", "run", "./cmd/nekolibrary-web"]
