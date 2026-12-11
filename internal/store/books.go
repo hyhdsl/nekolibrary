@@ -14,13 +14,13 @@ import (
 var (
 	// ErrBookNotFound 表示书籍不存在。
 	ErrBookNotFound = errors.New("store: 书籍不存在")
-	// ErrBookFileNotFound 表示文件不存在。
+	// ErrBookFileNotFound 表示书籍文件不存在。
 	ErrBookFileNotFound = errors.New("store: 书籍文件不存在")
 	// ErrDuplicateFile 表示同样内容的文件已经导入过。
 	ErrDuplicateFile = errors.New("store: 相同内容的文件已存在")
 )
 
-// Book 是一本「书」，与具体文件解耦：同一本书可以有 epub/mobi 等多个文件。
+// Book 是一本「书」，与具体文件解耦：同一本书可以有 epub/pdf/txt 等多个文件。
 type Book struct {
 	ID          int64
 	Title       string
@@ -33,7 +33,7 @@ type Book struct {
 	UpdatedAt   time.Time
 }
 
-// BookFile 是一份具体的书籍文件，content_hash 为文件字节的 SHA-256。
+// BookFile 是一份具体的书籍文件；Path 是相对书库根目录的路径。
 type BookFile struct {
 	ID           int64
 	BookID       int64
@@ -42,12 +42,15 @@ type BookFile struct {
 	SizeBytes    int64
 	Path         string
 	OriginalName string
+	CoverHref    string
+	PageCount    int
+	FileMTime    int64
 	CreatedAt    time.Time
 }
 
 const bookColumns = "id, title, author, language, identifier, description, cover_path, created_at, updated_at"
 
-const bookFileColumns = "id, book_id, content_hash, format, size_bytes, path, original_name, created_at"
+const bookFileColumns = "id, book_id, content_hash, format, size_bytes, path, original_name, cover_href, page_count, file_mtime, created_at"
 
 // CreateBook 插入一本书并返回自增 id。
 func (s *Store) CreateBook(ctx context.Context, b Book) (int64, error) {
@@ -136,7 +139,7 @@ func (s *Store) UpdateBook(ctx context.Context, b Book) error {
 	return nil
 }
 
-// DeleteBook 删除书籍；对应文件由外键级联删除。
+// DeleteBook 删除书籍；对应文件与章节由外键级联删除。
 func (s *Store) DeleteBook(ctx context.Context, id int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM books WHERE id = ?", id)
 	if err != nil {
@@ -159,8 +162,10 @@ func (s *Store) AddBookFile(ctx context.Context, f BookFile) (int64, error) {
 	}
 
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO book_files (book_id, content_hash, format, size_bytes, path, original_name) VALUES (?, ?, ?, ?, ?, ?)",
-		f.BookID, f.ContentHash.Bytes(), f.Format, f.SizeBytes, f.Path, f.OriginalName)
+		"INSERT INTO book_files (book_id, content_hash, format, size_bytes, path, original_name, cover_href, page_count, file_mtime) "+
+			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		f.BookID, f.ContentHash.Bytes(), f.Format, f.SizeBytes, f.Path, f.OriginalName,
+		f.CoverHref, f.PageCount, f.FileMTime)
 	if err != nil {
 		if isDuplicateKey(err) {
 			return 0, fmt.Errorf("%w: %s", ErrDuplicateFile, f.ContentHash.String())
@@ -173,6 +178,36 @@ func (s *Store) AddBookFile(ctx context.Context, f BookFile) (int64, error) {
 		return 0, fmt.Errorf("store: 读取书籍文件 id 失败: %w", err)
 	}
 	return id, nil
+}
+
+// UpdateBookFile 更新已存在文件的可变元信息（内容哈希、大小、mtime、封面、页数）。
+func (s *Store) UpdateBookFile(ctx context.Context, f BookFile) error {
+	if f.ID <= 0 {
+		return errors.New("store: 更新文件需要有效 id")
+	}
+	if f.ContentHash.IsZero() {
+		return errors.New("store: 文件摘要不能为空")
+	}
+
+	res, err := s.db.ExecContext(ctx,
+		"UPDATE book_files SET content_hash = ?, format = ?, size_bytes = ?, path = ?, original_name = ?, "+
+			"cover_href = ?, page_count = ?, file_mtime = ? WHERE id = ?",
+		f.ContentHash.Bytes(), f.Format, f.SizeBytes, f.Path, f.OriginalName,
+		f.CoverHref, f.PageCount, f.FileMTime, f.ID)
+	if err != nil {
+		if isDuplicateKey(err) {
+			return fmt.Errorf("%w: %s", ErrDuplicateFile, f.ContentHash.String())
+		}
+		return fmt.Errorf("store: 更新书籍文件 %d 失败: %w", f.ID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: 更新书籍文件 %d 后无法读取影响行数: %w", f.ID, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: %d", ErrBookFileNotFound, f.ID)
+	}
+	return nil
 }
 
 // FindBookFileByHash 按内容摘要查文件，用于重复导入检测。
@@ -192,6 +227,21 @@ func (s *Store) FindBookFileByHash(ctx context.Context, h contenthash.Hash) (Boo
 		return BookFile{}, err
 	}
 	return f, nil
+}
+
+// FindBookFileByPath 按相对路径查文件，返回 found=false 表示还没索引过。
+func (s *Store) FindBookFileByPath(ctx context.Context, path string) (BookFile, bool, error) {
+	row := s.db.QueryRowContext(ctx,
+		"SELECT "+bookFileColumns+" FROM book_files WHERE path = ?", path)
+
+	f, err := scanBookFile(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return BookFile{}, false, nil
+	}
+	if err != nil {
+		return BookFile{}, false, err
+	}
+	return f, true, nil
 }
 
 // ListBookFiles 列出一本书的全部文件，按 id 升序。
@@ -255,7 +305,8 @@ func scanBookFile(row rowScanner) (BookFile, error) {
 		raw     []byte
 		created int64
 	)
-	err := row.Scan(&f.ID, &f.BookID, &raw, &f.Format, &f.SizeBytes, &f.Path, &f.OriginalName, &created)
+	err := row.Scan(&f.ID, &f.BookID, &raw, &f.Format, &f.SizeBytes, &f.Path, &f.OriginalName,
+		&f.CoverHref, &f.PageCount, &f.FileMTime, &created)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return BookFile{}, err

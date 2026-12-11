@@ -1,0 +1,239 @@
+package library
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/hyhdsl/nekolibrary/internal/contenthash"
+	"github.com/hyhdsl/nekolibrary/internal/store"
+)
+
+// ScanOptions 控制一次书库扫描。
+type ScanOptions struct {
+	// Root 是用户提供的书库根目录。
+	Root string
+	// DryRun 只统计不写库。
+	DryRun bool
+}
+
+// ScanError 记录单个文件的问题，不中断整次扫描。
+type ScanError struct {
+	Path string
+	Err  error
+}
+
+func (e ScanError) Error() string { return e.Path + ": " + e.Err.Error() }
+
+// ScanReport 是一次扫描的统计。
+type ScanReport struct {
+	Scanned          int
+	Imported         int
+	Updated          int
+	SkippedUnchanged int
+	SkippedDuplicate int
+	Failed           int
+	Errors           []ScanError
+}
+
+// Scan 递归索引书库根目录下的书籍文件。
+//
+// 只读用户文件，不做复制或移动；路径以根目录为基准存入 book_files.path。
+func Scan(ctx context.Context, st *store.Store, opts ScanOptions) (ScanReport, error) {
+	var report ScanReport
+
+	root := filepath.Clean(opts.Root)
+	info, err := os.Stat(root)
+	if err != nil {
+		return report, fmt.Errorf("library: 书库根目录不可用: %w", err)
+	}
+	if !info.IsDir() {
+		return report, fmt.Errorf("library: 书库根目录不是目录: %s", root)
+	}
+
+	walkErr := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			report.Failed++
+			report.Errors = append(report.Errors, ScanError{Path: p, Err: err})
+			return nil
+		}
+		if d.IsDir() {
+			if p != root && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
+		format := DetectFormat(p)
+		if format == "" {
+			return nil
+		}
+
+		report.Scanned++
+		if err := importFile(ctx, st, root, p, format, opts.DryRun, &report); err != nil {
+			report.Failed++
+			report.Errors = append(report.Errors, ScanError{Path: p, Err: err})
+		}
+		return nil
+	})
+	if walkErr != nil {
+		return report, fmt.Errorf("library: 遍历书库失败: %w", walkErr)
+	}
+	return report, nil
+}
+
+func importFile(ctx context.Context, st *store.Store, root, fullPath, format string,
+	dryRun bool, report *ScanReport) error {
+	info, err := os.Stat(fullPath)
+	if err != nil {
+		return fmt.Errorf("library: 读取文件信息失败: %w", err)
+	}
+
+	rel, err := filepath.Rel(root, fullPath)
+	if err != nil {
+		return fmt.Errorf("library: 计算相对路径失败: %w", err)
+	}
+	rel = filepath.ToSlash(rel)
+	size := info.Size()
+	mtime := info.ModTime().Unix()
+
+	existing, found, err := st.FindBookFileByPath(ctx, rel)
+	if err != nil {
+		return err
+	}
+
+	if found && existing.SizeBytes == size && existing.FileMTime == mtime {
+		report.SkippedUnchanged++
+		return nil
+	}
+
+	sum, err := contenthash.SumFile(fullPath)
+	if err != nil {
+		return err
+	}
+
+	// 同一路径、内容未变，只是 mtime 变了：只刷新元信息，不重新解析。
+	if found && existing.ContentHash == sum {
+		if !dryRun {
+			existing.SizeBytes = size
+			existing.FileMTime = mtime
+			if err := st.UpdateBookFile(ctx, existing); err != nil {
+				return err
+			}
+		}
+		report.Updated++
+		return nil
+	}
+
+	// 新文件：内容已经存在于别处则不重复登记。
+	if !found {
+		if _, err := st.FindBookFileByHash(ctx, sum); err == nil {
+			report.SkippedDuplicate++
+			return nil
+		} else if !errors.Is(err, store.ErrBookFileNotFound) {
+			return err
+		}
+	}
+
+	parsed, err := ParseFile(fullPath, format)
+	if err != nil {
+		return err
+	}
+
+	title := strings.TrimSpace(parsed.Meta.Title)
+	if title == "" {
+		title = strings.TrimSuffix(filepath.Base(fullPath), filepath.Ext(fullPath))
+	}
+
+	chapters := make([]store.Chapter, 0, len(parsed.Chapters))
+	for _, c := range parsed.Chapters {
+		name := strings.TrimSpace(c.Title)
+		if name == "" {
+			name = fmt.Sprintf("第 %d 节", c.Ordinal+1)
+		}
+		chapters = append(chapters, store.Chapter{
+			Ordinal:   c.Ordinal,
+			Title:     name,
+			Href:      c.Href,
+			Depth:     c.Depth,
+			CharCount: c.CharCount,
+		})
+	}
+
+	if dryRun {
+		if found {
+			report.Updated++
+		} else {
+			report.Imported++
+		}
+		return nil
+	}
+
+	if found {
+		book, err := st.GetBook(ctx, existing.BookID)
+		if err != nil {
+			return err
+		}
+		book.Title = title
+		book.Author = parsed.Meta.Author
+		book.Language = parsed.Meta.Language
+		book.Identifier = parsed.Meta.Identifier
+		book.Description = parsed.Meta.Description
+		if err := st.UpdateBook(ctx, book); err != nil {
+			return err
+		}
+
+		existing.ContentHash = sum
+		existing.Format = format
+		existing.SizeBytes = size
+		existing.FileMTime = mtime
+		existing.OriginalName = filepath.Base(fullPath)
+		existing.CoverHref = parsed.Meta.CoverHref
+		existing.PageCount = parsed.Meta.PageCount
+		if err := st.UpdateBookFile(ctx, existing); err != nil {
+			return err
+		}
+		if _, err := st.ReplaceChapters(ctx, existing.BookID, chapters); err != nil {
+			return err
+		}
+		report.Updated++
+		return nil
+	}
+
+	bookID, err := st.CreateBook(ctx, store.Book{
+		Title:       title,
+		Author:      parsed.Meta.Author,
+		Language:    parsed.Meta.Language,
+		Identifier:  parsed.Meta.Identifier,
+		Description: parsed.Meta.Description,
+	})
+	if err != nil {
+		return err
+	}
+
+	if _, err := st.AddBookFile(ctx, store.BookFile{
+		BookID:       bookID,
+		ContentHash:  sum,
+		Format:       format,
+		SizeBytes:    size,
+		Path:         rel,
+		OriginalName: filepath.Base(fullPath),
+		CoverHref:    parsed.Meta.CoverHref,
+		PageCount:    parsed.Meta.PageCount,
+		FileMTime:    mtime,
+	}); err != nil {
+		// 登记文件失败时回滚刚建的书，避免留下空书
+		_, _ = st.DeleteBook(ctx, bookID)
+		return err
+	}
+
+	if _, err := st.ReplaceChapters(ctx, bookID, chapters); err != nil {
+		return err
+	}
+	report.Imported++
+	return nil
+}

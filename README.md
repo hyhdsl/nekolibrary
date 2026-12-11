@@ -70,6 +70,21 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
 
+## 书库扫描
+
+书库位置由你决定：系统只读 LIBRARY_ROOT 指向的目录，递归索引下级文件，**不复制、不移动**原始文件。
+
+~~~bash
+export LIBRARY_ROOT=/path/to/books
+scripts/dev go run ./cmd/nekolibrary library scan          # 增量索引
+scripts/dev go run ./cmd/nekolibrary library scan --dry-run
+scripts/dev go run ./cmd/nekolibrary books list
+~~~
+
+- 支持 EPUB / TXT / PDF。EPUB 解析 spine + nav/NCX 生成章节与封面路径；TXT 支持 UTF-8 与 GB18030，按「第X章」切分；PDF 只取页数、整本一章。
+- 增量扫描：size + mtime 未变直接跳过；内容哈希重复的文件不重复登记。
+- 相对路径存进 book_files.path，书库整体搬家后重扫即可。
+
 ## 章节与阅读进度
 
 ~~~text

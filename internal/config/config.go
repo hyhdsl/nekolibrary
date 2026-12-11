@@ -15,6 +15,8 @@ type Config struct {
 	Path string
 	// DSN 仅在 mysql 下使用；为空时由 DB_* 拼装。
 	DSN string
+	// LibraryRoot 是用户提供的书库根目录，扫描时以它为基准。
+	LibraryRoot string
 	// MaxOpenConns 为 0 表示交给驱动默认值。
 	MaxOpenConns int
 }
@@ -25,6 +27,8 @@ func Load() Config {
 		Driver: env("DB_DRIVER", "sqlite"),
 		Path:   env("DB_PATH", "var/nekolibrary.db"),
 		DSN:    os.Getenv("DB_DSN"),
+
+		LibraryRoot: os.Getenv("LIBRARY_ROOT"),
 	}
 	if n, err := strconv.Atoi(os.Getenv("DB_MAX_OPEN_CONNS")); err == nil {
 		c.MaxOpenConns = n

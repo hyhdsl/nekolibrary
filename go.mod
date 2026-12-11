@@ -5,7 +5,9 @@ go 1.26.0
 require (
 	github.com/go-sql-driver/mysql v1.11.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0
+	rsc.io/pdf v0.1.1
 )
 
 require (

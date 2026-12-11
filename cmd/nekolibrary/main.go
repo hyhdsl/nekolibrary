@@ -11,6 +11,7 @@ import (
 
 	"github.com/hyhdsl/nekolibrary/internal/auth"
 	"github.com/hyhdsl/nekolibrary/internal/config"
+	"github.com/hyhdsl/nekolibrary/internal/library"
 	"github.com/hyhdsl/nekolibrary/internal/store"
 	"github.com/hyhdsl/nekolibrary/internal/version"
 )
@@ -43,6 +44,10 @@ func run(ctx context.Context, args []string) error {
 		return cmdSettings(ctx, args[1:])
 	case "users":
 		return cmdUsers(ctx, args[1:])
+	case "library":
+		return cmdLibrary(ctx, args[1:])
+	case "books":
+		return cmdBooks(ctx, args[1:])
 	default:
 		usage()
 		return fmt.Errorf("未知命令 %q", args[0])
@@ -67,7 +72,10 @@ func usage() {
 		"  nekolibrary users enable|disable <username>",
 		"  nekolibrary users revoke <username>       强制该用户全部会话失效",
 		"  nekolibrary users delete <username>",
+		"  nekolibrary books list                    列出已索引的书",
+		"  nekolibrary library scan [--root DIR] [--dry-run]",
 		"",
+		"书库根目录来自 LIBRARY_ROOT 或 --root；只索引不搬运文件。",
 		"数据库通过环境变量配置：DB_DRIVER=sqlite|mysql、DB_PATH、DB_DSN 等。",
 	}
 	for _, line := range lines {
@@ -371,6 +379,77 @@ func usersDelete(ctx context.Context, s *store.Store, args []string) error {
 	}
 	fmt.Printf("已删除用户 %s\n", u.Username)
 	return nil
+}
+
+func cmdLibrary(ctx context.Context, args []string) error {
+	if len(args) == 0 || args[0] != "scan" {
+		return errors.New("用法: nekolibrary library scan [--root DIR] [--dry-run]")
+	}
+
+	flags := flag.NewFlagSet("library scan", flag.ExitOnError)
+	root := flags.String("root", config.Load().LibraryRoot, "书库根目录（默认取 LIBRARY_ROOT）")
+	dryRun := flags.Bool("dry-run", false, "只统计不写库")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *root == "" {
+		return errors.New("缺少书库根目录：设置 LIBRARY_ROOT 或传 --root")
+	}
+
+	s, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	report, err := library.Scan(ctx, s, library.ScanOptions{Root: *root, DryRun: *dryRun})
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("扫描=%d 新导入=%d 更新=%d 未变=%d 重复跳过=%d 失败=%d\n",
+		report.Scanned, report.Imported, report.Updated,
+		report.SkippedUnchanged, report.SkippedDuplicate, report.Failed)
+	for _, e := range report.Errors {
+		fmt.Fprintf(os.Stderr, "  ! %s\n", e.Error())
+	}
+	return nil
+}
+
+func cmdBooks(ctx context.Context, args []string) error {
+	if len(args) == 0 || args[0] != "list" {
+		return errors.New("用法: nekolibrary books list")
+	}
+
+	s, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close() }()
+
+	books, err := s.ListBooks(ctx, 200, 0)
+	if err != nil {
+		return err
+	}
+
+	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tTITLE\tAUTHOR\tFILES\tCHAPTERS")
+	for _, b := range books {
+		files, err := s.ListBookFiles(ctx, b.ID)
+		if err != nil {
+			return err
+		}
+		chapters, err := s.CountChapters(ctx, b.ID)
+		if err != nil {
+			return err
+		}
+		author := b.Author
+		if author == "" {
+			author = "-"
+		}
+		fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%d\n", b.ID, b.Title, author, len(files), chapters)
+	}
+	return w.Flush()
 }
 
 // lastAdminGuard 阻止把最后一个启用的管理员降级、停用或删除。
