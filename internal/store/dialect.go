@@ -20,6 +20,8 @@ type Dialect interface {
 	UserSettingUpsertSQL() string
 	// ProgressUpsertSQL 返回 reading_progress 表的写入或覆盖语句。
 	ProgressUpsertSQL() string
+	// BookOverrideUpsertSQL 返回 book_overrides 表的写入或覆盖语句。
+	BookOverrideUpsertSQL() string
 	// SchemaMigrationsDDL 返回建 schema_migrations 表的语句。
 	SchemaMigrationsDDL() string
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -105,4 +106,41 @@ func parseCharOffset(href string) (int, bool) {
 		return 0, false
 	}
 	return n, true
+}
+
+// ReadEPUBCover 读取 EPUB 内封面图片的原始字节与 MIME 类型。
+func ReadEPUBCover(filePath, coverHref string) ([]byte, string, error) {
+	if coverHref == "" {
+		return nil, "", fmt.Errorf("library: epub has no cover")
+	}
+
+	zr, err := zip.OpenReader(filePath)
+	if err != nil {
+		return nil, "", fmt.Errorf("library: open epub: %w", err)
+	}
+	defer func() { _ = zr.Close() }()
+
+	raw, err := readZipEntry(&zr.Reader, coverHref)
+	if err != nil {
+		return nil, "", fmt.Errorf("library: read cover %s: %w", coverHref, err)
+	}
+	return raw, mimeByExt(coverHref), nil
+}
+
+// mimeByExt 按扩展名猜封面 MIME；未知类型按二进制处理。
+func mimeByExt(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".png":
+		return "image/png"
+	case ".webp":
+		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	case ".svg":
+		return "image/svg+xml"
+	default:
+		return "application/octet-stream"
+	}
 }

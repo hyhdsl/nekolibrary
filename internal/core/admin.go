@@ -259,7 +259,26 @@ func (s *Service) guardLastAdmin(ctx context.Context, user User) error {
 	return nil
 }
 
-// ListBooks 列出已索引的书。
+// ListBooks 列出已索引的书，并叠加用户覆盖值。
 func (s *Service) ListBooks(ctx context.Context, limit, offset int) ([]Book, error) {
-	return s.store.ListBooks(ctx, limit, offset)
+	books, err := s.store.ListBooks(ctx, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	if len(books) == 0 {
+		return books, nil
+	}
+
+	ids := make([]int64, 0, len(books))
+	for _, b := range books {
+		ids = append(ids, b.ID)
+	}
+	all, err := s.store.ListBookOverridesBatch(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range books {
+		books[i] = applyOverride(books[i], all[books[i].ID])
+	}
+	return books, nil
 }

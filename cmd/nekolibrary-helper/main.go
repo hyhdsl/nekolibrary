@@ -28,6 +28,7 @@ func main() {
 		Path:         cfg.Path,
 		MaxOpenConns: cfg.MaxOpenConns,
 		LibraryRoot:  cfg.LibraryRoot,
+		DataDir:      cfg.DataDir,
 	})
 	if err != nil {
 		log.Fatalf("helper: open database: %v", err)

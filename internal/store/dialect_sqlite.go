@@ -44,6 +44,11 @@ func (d sqliteDialect) ProgressUpsertSQL() string {
 		"percent_permille = excluded.percent_permille, updated_at = excluded.updated_at"
 }
 
+func (d sqliteDialect) BookOverrideUpsertSQL() string {
+	return "INSERT INTO book_overrides (book_id, field, value, updated_at) VALUES (?, ?, ?, unixepoch()) " +
+		"ON CONFLICT(book_id, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+}
+
 func (d sqliteDialect) SchemaMigrationsDDL() string {
 	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
 		"version INTEGER PRIMARY KEY, " +

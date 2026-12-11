@@ -66,6 +66,11 @@ func init() {
 		{Name: "books show", Usage: "books show <id>", Run: cmdBooksShow},
 		{Name: "books edit", Usage: "books edit <id> [--title T] [--author A] [--language L] [--identifier I] [--description D]", Run: cmdBooksEdit},
 		{Name: "books delete", Usage: "books delete <id> --yes", Run: cmdBooksDelete},
+		{Name: "books reset", Usage: "books reset <id> [field]", Run: cmdBooksReset},
+		{Name: "covers set", Usage: "covers set <id> <file>", Run: cmdCoversSet},
+		{Name: "covers clear", Usage: "covers clear <id>", Run: cmdCoversClear},
+		{Name: "covers extract", Usage: "covers extract <id>", Run: cmdCoversExtract},
+		{Name: "covers path", Usage: "covers path <id>", Run: cmdCoversPath},
 		{Name: "library scan", Usage: "library scan [--root DIR] [--dry-run]", Run: cmdLibraryScan},
 		{Name: "library prune", Usage: "library prune [--root DIR]", Run: cmdLibraryPrune},
 		{Name: "users passwd", Usage: "users passwd <username> --password <p>", Run: cmdUsersPasswd},
@@ -494,17 +499,27 @@ func cmdBooksEdit(s *Session, args []string) error {
 		return err
 	}
 
-	book.Title = *title
-	book.Author = *author
-	book.Language = *language
-	book.Identifier = *identifier
-	book.Description = *description
-
-	updated, err := svc.UpdateBook(s.ctx, s.Actor(), book)
-	if err != nil {
-		return err
+	values := map[string]*string{
+		"title": title, "author": author, "language": language,
+		"identifier": identifier, "description": description,
 	}
-	fmt.Fprintf(s.out, s.T(i18n.MsgBookUpdated)+"\n", updated.ID)
+
+	var toSet []string
+	flags.Visit(func(f *flag.Flag) {
+		if _, ok := values[f.Name]; ok {
+			toSet = append(toSet, f.Name)
+		}
+	})
+	if len(toSet) == 0 {
+		return usageError(s, "books edit <id> [--title T] [--author A] [--language L] [--identifier I] [--description D]")
+	}
+
+	for _, name := range toSet {
+		if _, err := svc.SetBookOverride(s.ctx, s.Actor(), id, name, *values[name]); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgBookUpdated)+"\n", id)
 	return nil
 }
 
@@ -637,6 +652,116 @@ func cmdBackup(s *Session, args []string) error {
 		return err
 	}
 	fmt.Fprintf(s.out, s.T(i18n.MsgBackupDone)+"\n", dest)
+	return nil
+}
+
+func cmdBooksReset(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "books reset <id> [field]")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	fields := []string{"title", "author", "language", "identifier", "description"}
+	if len(args) > 1 {
+		fields = args[1:2]
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	for _, field := range fields {
+		if _, err := svc.ClearBookOverride(s.ctx, s.Actor(), id, field); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgBookReset)+"\n", id)
+	return nil
+}
+
+func cmdCoversSet(s *Session, args []string) error {
+	if len(args) < 2 {
+		return usageError(s, "covers set <id> <file>")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	path, err := svc.SetBookCover(s.ctx, s.Actor(), id, args[1])
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgCoverSet)+"\n", path)
+	return nil
+}
+
+func cmdCoversClear(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "covers clear <id>")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	if err := svc.ClearBookCover(s.ctx, s.Actor(), id); err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgCoverCleared)+"\n", id)
+	return nil
+}
+
+func cmdCoversExtract(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "covers extract <id>")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	path, err := svc.ExtractBookCover(s.ctx, s.Actor(), id)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgCoverExtracted)+"\n", path)
+	return nil
+}
+
+func cmdCoversPath(s *Session, args []string) error {
+	if len(args) < 1 {
+		return usageError(s, "covers path <id>")
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	if err != nil {
+		return errors.New(s.T("err.invalid_book_id", args[0]))
+	}
+
+	svc, err := s.Service()
+	if err != nil {
+		return err
+	}
+	path, mime, ok := svc.CoverFile(s.ctx, id)
+	if !ok {
+		return errors.New(s.T(i18n.MsgCoverNone, id))
+	}
+	fmt.Fprintf(s.out, s.T(i18n.MsgCoverPath)+"\n", path, mime)
 	return nil
 }
 

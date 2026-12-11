@@ -50,7 +50,8 @@ nekolibrary settings list              列出设置项
 nekolibrary settings get <name>
 nekolibrary settings set <name> <value>
 nekolibrary settings del <name>
-nekolibrary books edit|delete、library prune、users passwd、db info、backup
+nekolibrary books edit|delete|reset、covers set|clear|extract|path
+nekolibrary library prune、users passwd、db info、backup
 ~~~
 
 ### 交互 shell
@@ -94,6 +95,8 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 ~~~
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
+
+用户编辑不写进 books 表，而是存 book_overrides（字段级覆盖），读取时优先；重新扫描不会冲掉。封面存数据目录 covers/，用户封面优先于 EPUB 内置封面。
 
 ## 运行基线
 

@@ -115,6 +115,13 @@ const (
 	MsgDBInfoFile        = "cli.db.info.file"
 	MsgBackupDone        = "cli.backup.done"
 
+	MsgBookReset      = "cli.books.reset"
+	MsgCoverSet       = "cli.covers.set"
+	MsgCoverCleared   = "cli.covers.cleared"
+	MsgCoverExtracted = "cli.covers.extracted"
+	MsgCoverPath      = "cli.covers.path"
+	MsgCoverNone      = "cli.covers.none"
+
 	MsgLangSwitched = "cli.lang.switched"
 )
 

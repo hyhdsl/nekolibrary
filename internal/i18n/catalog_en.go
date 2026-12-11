@@ -69,6 +69,7 @@ var catalogEN = map[string]string{
 	"err.invalid_lang":      "unsupported language: %s (use zh-CN or en)",
 	"err.invalid_book_id":   "book id must be a number: %s",
 	"err.invalid_db_driver": "unknown database driver %q (use sqlite or mysql)",
+	"err.cover_unavailable": "no cover available for this book",
 
 	MsgUsersHeader: "ID\tUSERNAME\tROLE\tACTIVE\tCREATED",
 	MsgUsersRow:    "%s\t%s\t%s\t%t\t%s",
@@ -112,4 +113,16 @@ var catalogEN = map[string]string{
 	"cli.cmd.users.passwd":  "reset a user's password",
 	"cli.cmd.db.info":       "database report: version and row counts",
 	"cli.cmd.backup":        "backup the database (sqlite only)",
+	MsgBookReset:            "cleared overrides for book %d",
+	MsgCoverSet:             "cover written to %s",
+	MsgCoverCleared:         "cleared cover for book %d",
+	MsgCoverExtracted:       "cover extracted from epub: %s",
+	MsgCoverPath:            "cover_file=%s mime=%s",
+	MsgCoverNone:            "book %d has no cover",
+
+	"cli.cmd.books.reset":    "clear metadata overrides",
+	"cli.cmd.covers.set":     "set a book cover from a local image",
+	"cli.cmd.covers.clear":   "clear a book cover",
+	"cli.cmd.covers.extract": "export the embedded epub cover",
+	"cli.cmd.covers.path":    "show the cover file path",
 }

@@ -14,6 +14,8 @@ type OpenOptions struct {
 	MaxOpenConns int
 	// LibraryRoot 是用户提供的书库根目录。
 	LibraryRoot string
+	// DataDir 存应用数据（封面等派生文件）。
+	DataDir string
 }
 
 // Open 建立数据库连接并返回 Service；上层因此不必直接依赖 store。
@@ -27,7 +29,7 @@ func Open(ctx context.Context, opts OpenOptions) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(st, Options{LibraryRoot: opts.LibraryRoot}), nil
+	return New(st, Options{LibraryRoot: opts.LibraryRoot, DataDir: opts.DataDir}), nil
 }
 
 // Close 关闭底层连接。

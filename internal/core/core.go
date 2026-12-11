@@ -33,17 +33,24 @@ var (
 type Options struct {
 	// LibraryRoot 是用户提供的书库根目录。
 	LibraryRoot string
+	// DataDir 存应用数据（封面等派生文件）。
+	DataDir string
 }
 
 // Service 聚合阅读与账号用例。
 type Service struct {
-	store *store.Store
-	root  string
+	store   *store.Store
+	root    string
+	dataDir string
 }
 
 // New 创建用例层。
 func New(st *store.Store, opts Options) *Service {
-	return &Service{store: st, root: opts.LibraryRoot}
+	dataDir := opts.DataDir
+	if strings.TrimSpace(dataDir) == "" {
+		dataDir = "var"
+	}
+	return &Service{store: st, root: opts.LibraryRoot, dataDir: dataDir}
 }
 
 // Store 暴露底层仓储，便于 CLI 做管理类操作。
@@ -66,11 +73,12 @@ func (s *Service) Scan(ctx context.Context, actor Actor, root string, dryRun boo
 	return scanLibrary(ctx, s.store, ScanOptions{Root: root, DryRun: dryRun})
 }
 
-// BookDetail 是书目详情：书 + 文件 + 章节。
+// BookDetail 是书目详情：书 + 文件 + 章节 + 用户覆盖值。
 type BookDetail struct {
-	Book     store.Book
-	Files    []store.BookFile
-	Chapters []store.Chapter
+	Book      store.Book
+	Files     []store.BookFile
+	Chapters  []store.Chapter
+	Overrides map[string]string
 }
 
 // BookDetail 读取一本书的完整结构。
@@ -87,7 +95,17 @@ func (s *Service) BookDetail(ctx context.Context, bookID int64) (BookDetail, err
 	if err != nil {
 		return BookDetail{}, err
 	}
-	return BookDetail{Book: book, Files: files, Chapters: chapters}, nil
+	overrides, err := s.store.ListBookOverrides(ctx, bookID)
+	if err != nil {
+		return BookDetail{}, err
+	}
+
+	return BookDetail{
+		Book:      applyOverride(book, overrides),
+		Files:     files,
+		Chapters:  chapters,
+		Overrides: overrides,
+	}, nil
 }
 
 // ChapterContent 读取一章正文。

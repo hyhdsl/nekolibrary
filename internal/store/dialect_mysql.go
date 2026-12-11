@@ -31,6 +31,11 @@ func (d mysqlDialect) ProgressUpsertSQL() string {
 		"percent_permille = new.percent_permille, updated_at = new.updated_at"
 }
 
+func (d mysqlDialect) BookOverrideUpsertSQL() string {
+	return "INSERT INTO book_overrides (book_id, field, value, updated_at) VALUES (?, ?, ?, UNIX_TIMESTAMP()) AS new " +
+		"ON DUPLICATE KEY UPDATE value = new.value, updated_at = new.updated_at"
+}
+
 func (d mysqlDialect) SchemaMigrationsDDL() string {
 	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
 		"version INT NOT NULL PRIMARY KEY, " +

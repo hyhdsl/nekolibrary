@@ -70,6 +70,7 @@ var catalogZH = map[string]string{
 	"err.invalid_lang":      "不支持的语言: %s（可选 zh-CN / en）",
 	"err.invalid_book_id":   "书籍 id 必须是数字: %s",
 	"err.invalid_db_driver": "未知数据库类型 %q（可选 sqlite / mysql）",
+	"err.cover_unavailable": "这本书没有可用封面",
 
 	MsgUsersHeader: "ID\tUSERNAME\tROLE\tACTIVE\tCREATED",
 	MsgUsersRow:    "%s\t%s\t%s\t%t\t%s",
@@ -113,4 +114,16 @@ var catalogZH = map[string]string{
 	"cli.cmd.users.passwd":  "重置用户密码",
 	"cli.cmd.db.info":       "数据库体检：版本与各表行数",
 	"cli.cmd.backup":        "备份数据库（仅 SQLite）",
+	MsgBookReset:            "已清除书籍 %d 的用户覆盖",
+	MsgCoverSet:             "封面已写入 %s",
+	MsgCoverCleared:         "已清除书籍 %d 的封面",
+	MsgCoverExtracted:       "已从 EPUB 导出封面: %s",
+	MsgCoverPath:            "封面文件=%s MIME=%s",
+	MsgCoverNone:            "书籍 %d 没有封面",
+
+	"cli.cmd.books.reset":    "清除书籍元数据覆盖",
+	"cli.cmd.covers.set":     "设置书籍封面（本地图片）",
+	"cli.cmd.covers.clear":   "清除书籍封面",
+	"cli.cmd.covers.extract": "从 EPUB 导出内置封面",
+	"cli.cmd.covers.path":    "查看封面文件路径",
 }

@@ -17,6 +17,8 @@ type Config struct {
 	DSN string
 	// LibraryRoot 是用户提供的书库根目录，扫描时以它为基准。
 	LibraryRoot string
+	// DataDir 存应用数据（封面等派生文件）；默认 var。
+	DataDir string
 	// MaxOpenConns 为 0 表示交给驱动默认值。
 	MaxOpenConns int
 }
@@ -29,6 +31,7 @@ func Load() Config {
 		DSN:    os.Getenv("DB_DSN"),
 
 		LibraryRoot: os.Getenv("LIBRARY_ROOT"),
+		DataDir:     env("NEKOLIBRARY_DATA_DIR", "var"),
 	}
 	if n, err := strconv.Atoi(os.Getenv("DB_MAX_OPEN_CONNS")); err == nil {
 		c.MaxOpenConns = n

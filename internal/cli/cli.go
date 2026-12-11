@@ -62,6 +62,7 @@ func (s *Session) Service() (*core.Service, error) {
 		Path:         s.cfg.Path,
 		MaxOpenConns: s.cfg.MaxOpenConns,
 		LibraryRoot:  s.cfg.LibraryRoot,
+		DataDir:      s.cfg.DataDir,
 	})
 	if err != nil {
 		return nil, err

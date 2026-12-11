@@ -35,7 +35,8 @@ func newTestService(t *testing.T) (*Service, string) {
 	}
 
 	root := t.TempDir()
-	return New(st, Options{LibraryRoot: root}), root
+	dataDir := filepath.Join(t.TempDir(), "data")
+	return New(st, Options{LibraryRoot: root, DataDir: dataDir}), root
 }
 
 func writeTXTBook(t *testing.T, root, name, body string) {
