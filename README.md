@@ -162,6 +162,12 @@ curl -s 127.0.0.1:7070/internal/health
 
 鉴权用 `Authorization: Bearer <token>` 或 Cookie `nekolibrary_session`；错误体是 {code, message}，code 与 core 错误码一致。
 
+## Web 面板（规划）
+
+方向已定：Material 3 只取设计令牌（CSS 变量）+ 原生组件；服务端渲染（html/template + embed）+ htmx 局部刷新；静态资源自托管、gzip、长缓存；封面与正文图片原生懒加载 + ETag 流式；正文一次一章、只返回一种形态。
+
+不引入 SPA 运行时与前端构建链，目标是首页 HTML/CSS/JS 各自 ≤ 20 KB（gzip）且无外部请求。
+
 ## 安全
 
 仓库启用 gitleaks：CI 在每次 push/PR 扫全历史；本地用 scripts/gitleaks 跑（docker 化）。可选 pre-commit 钩子在 .githooks/，用 git config core.hooksPath .githooks 启用。
