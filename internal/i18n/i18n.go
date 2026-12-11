@@ -155,7 +155,7 @@ const (
 	WebBookFormat   = "web.book.format"
 	WebReaderPrev   = "web.reader.prev"
 	WebReaderNext   = "web.reader.next"
-	WebReaderPos    = "web.reader.position"
+	WebReaderPos    = "web.reader.pos"
 	WebReaderEmpty  = "web.reader.empty"
 	WebReaderMark   = "web.reader.mark"
 	WebMeTitle      = "web.me.title"

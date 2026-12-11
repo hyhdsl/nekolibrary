@@ -1,19 +1,21 @@
 {{define "content"}}
 <header class="reader-bar">
   <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
-  <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
-    <label class="engine">{{t "web.engine"}}
-      <select name="engine" onchange="this.form.submit()">
-        <option value="auto"{{if eq .Engine "auto"}} selected{{end}}>{{t "web.engine.auto"}}</option>
-        <option value="text"{{if eq .Engine "text"}} selected{{end}}>{{t "web.engine.text"}}</option>
-        <option value="epub"{{if eq .Engine "epub"}} selected{{end}}>{{t "web.engine.epub"}}</option>
-        <option value="pdf"{{if eq .Engine "pdf"}} selected{{end}}>{{t "web.engine.pdf"}}</option>
-      </select>
-    </label>
-    <input type="hidden" name="next" value="{{.NextURL}}">
-    <noscript><button class="text-btn" type="submit">OK</button></noscript>
-  </form>
-  <span class="muted">{{t "web.reader.pos" .Position .Total}}</span>
+  <div class="reader-meta">
+    <span class="muted">{{t "web.reader.pos" .Position .Total}}</span>
+    <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
+      <label class="engine">{{t "web.engine"}}
+        <select name="engine" onchange="this.form.submit()">
+          <option value="auto"{{if eq .Engine "auto"}} selected{{end}}>{{t "web.engine.auto"}}</option>
+          <option value="text"{{if eq .Engine "text"}} selected{{end}}>{{t "web.engine.text"}}</option>
+          <option value="epub"{{if eq .Engine "epub"}} selected{{end}}>{{t "web.engine.epub"}}</option>
+          <option value="pdf"{{if eq .Engine "pdf"}} selected{{end}}>{{t "web.engine.pdf"}}</option>
+        </select>
+      </label>
+      <input type="hidden" name="next" value="{{.NextURL}}">
+      <noscript><button class="text-btn" type="submit">OK</button></noscript>
+    </form>
+  </div>
   <form method="post" action="/progress" class="inline">
     <input type="hidden" name="bookId" value="{{.Book.ID}}">
     <input type="hidden" name="chapterId" value="{{.Chapter.ID}}">

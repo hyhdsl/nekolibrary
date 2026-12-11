@@ -1,19 +1,21 @@
 {{define "content"}}
 <header class="reader-bar">
   <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
-  <span class="muted">{{t "web.reader.pos" .Position .Total}}</span>
-  <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
-    <label class="engine">{{t "web.engine"}}
-      <select name="engine" onchange="this.form.submit()">
-        <option value="auto"{{if eq .Engine "auto"}} selected{{end}}>{{t "web.engine.auto"}}</option>
-        <option value="text"{{if eq .Engine "text"}} selected{{end}}>{{t "web.engine.text"}}</option>
-        <option value="epub"{{if eq .Engine "epub"}} selected{{end}}>{{t "web.engine.epub"}}</option>
-        <option value="pdf"{{if eq .Engine "pdf"}} selected{{end}}>{{t "web.engine.pdf"}}</option>
-      </select>
-    </label>
-    <input type="hidden" name="next" value="{{.NextURL}}">
-    <noscript><button class="text-btn" type="submit">OK</button></noscript>
-  </form>
+  <div class="reader-meta">
+    <span class="muted">{{t "web.reader.pos" .Position .Total}}</span>
+    <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
+      <label class="engine">{{t "web.engine"}}
+        <select name="engine" onchange="this.form.submit()">
+          <option value="auto"{{if eq .Engine "auto"}} selected{{end}}>{{t "web.engine.auto"}}</option>
+          <option value="text"{{if eq .Engine "text"}} selected{{end}}>{{t "web.engine.text"}}</option>
+          <option value="epub"{{if eq .Engine "epub"}} selected{{end}}>{{t "web.engine.epub"}}</option>
+          <option value="pdf"{{if eq .Engine "pdf"}} selected{{end}}>{{t "web.engine.pdf"}}</option>
+        </select>
+      </label>
+      <input type="hidden" name="next" value="{{.NextURL}}">
+      <noscript><button class="text-btn" type="submit">OK</button></noscript>
+    </form>
+  </div>
 </header>
 <div id="epub-reader" class="epub-reader" data-manifest="/pub/{{.Book.ID}}/manifest.json"></div>
 <nav class="reader-nav">
@@ -29,7 +31,8 @@ document.addEventListener("DOMContentLoaded", function () {
   var dark = attr === "dark" || (attr !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   window.NekoReadium.mount(el, el.dataset.manifest, {
     background: dark ? "#14120F" : "#FBF7EF",
-    text: dark ? "#E8E2D6" : "#1C1B1A"
+    text: dark ? "#E8E2D6" : "#1C1B1A",
+    cssUrl: "/static/readium-content.css?v={{.Version}}"
   }).catch(function (err) {
     el.innerHTML = '<p class="muted" style="padding:24px">reader error: ' + (err && err.message ? err.message : err) + '</p>';
   });

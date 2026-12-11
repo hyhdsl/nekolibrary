@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -552,9 +553,18 @@ func (s *Server) handlePubManifest(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusBadGateway, err)
 		return
 	}
+
+	// 渲染引擎在 blob iframe 里工作，清单里的相对 href 必须变成绝对 URL，
+	// 否则 base href 解析失败，图片与样式会 404 或被 CSP 拦掉。
+	absolute := schemeOf(r) + "://" + r.Host
+	manifest, err := absolutizeManifest(raw, absolute, fmt.Sprintf("/pub/%d/", id))
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/ld+json; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, _ = w.Write(raw)
+	_, _ = w.Write(manifest)
 }
 
 func (s *Server) handlePubResource(w http.ResponseWriter, r *http.Request) {
@@ -592,6 +602,55 @@ func escapePath(href string) string {
 		parts[i] = url.PathEscape(p)
 	}
 	return strings.Join(parts, "/")
+}
+
+
+func schemeOf(r *http.Request) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto == "https" || proto == "http" {
+		return proto
+	}
+	return "http"
+}
+
+// absolutizeManifest 把 RWPM 里的相对链接改写成绝对 URL。
+func absolutizeManifest(raw []byte, origin, prefix string) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("decode manifest: %w", err)
+	}
+
+	rewrite := func(items any) {
+		list, ok := items.([]any)
+		if !ok {
+			return
+		}
+		for _, item := range list {
+			link, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			href, ok := link["href"].(string)
+			if !ok || href == "" {
+				continue
+			}
+			if strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
+				continue
+			}
+			link["href"] = origin + prefix + strings.TrimPrefix(href, "/")
+		}
+	}
+
+	rewrite(doc["readingOrder"])
+	rewrite(doc["resources"])
+	doc["links"] = []any{map[string]any{
+		"rel":  "self",
+		"href": origin + strings.TrimSuffix(prefix, "/") + "/manifest.json",
+		"type": "application/webpub+json",
+	}}
+	return json.Marshal(doc)
 }
 
 func initialOf(title string) string {

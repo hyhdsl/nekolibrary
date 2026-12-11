@@ -1,0 +1,15 @@
+/* Readium iframe 内容样式：与站点令牌对齐（颜色由 navigator 偏好设置） */
+html, body { margin: 0 !important; padding: 0 !important; background: transparent !important; }
+body {
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, "Noto Serif CJK SC", serif !important;
+  font-size: 18px !important;
+  line-height: 1.85 !important;
+  color: inherit;
+  padding: 40px max(24px, 8%) 72px !important;
+  box-sizing: border-box;
+  word-break: break-word;
+}
+p { margin: 0 0 0.9em !important; text-align: justify; }
+h1, h2, h3, h4 { line-height: 1.4 !important; margin: 1.2em 0 0.6em !important; }
+img { max-width: 100% !important; height: auto !important; }
+a { color: inherit !important; text-decoration: underline; }
