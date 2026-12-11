@@ -169,6 +169,13 @@ const (
 	WebErrorTitle   = "web.error.title"
 	WebErrorHint    = "web.error.hint"
 	WebErrorBack    = "web.error.back"
+	WebEngine       = "web.engine"
+	WebEngineAuto   = "web.engine.auto"
+	WebEngineText   = "web.engine.text"
+	WebEngineEpub   = "web.engine.epub"
+	WebEnginePdf    = "web.engine.pdf"
+	WebEngineFallback = "web.engine.fallback"
+	WebEngineUnsupported = "web.engine.unsupported"
 )
 
 // ErrKeyPrefix 是错误码转文案 key 的前缀。

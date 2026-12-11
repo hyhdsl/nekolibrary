@@ -25,7 +25,7 @@ const (
 	themeCookie   = "nekolibrary_theme"
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates static
 var assets embed.FS
 
 // Config 是 Web 服务的启动参数。
@@ -44,7 +44,7 @@ type Server struct {
 	staticFS   fs.FS
 }
 
-var pageFiles = []string{"login", "books", "book", "reader", "me", "error"}
+var pageFiles = []string{"login", "books", "book", "reader", "reader_epub", "me", "error"}
 
 // New 构造 Web 服务。
 func New(cfg Config) *Server {
@@ -95,7 +95,7 @@ func (s *Server) loadTemplates() {
 }
 
 func (s *Server) routes() {
-	s.mux.HandleFunc("GET /static/{file}", s.handleStatic)
+	s.mux.HandleFunc("GET /static/{path...}", s.handleStatic)
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 
 	s.mux.HandleFunc("GET /login", s.handleLoginPage)
@@ -109,6 +109,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /progress", s.handleProgress)
 	s.mux.HandleFunc("GET /me", s.handleMe)
 	s.mux.HandleFunc("GET /covers/{id}", s.handleCover)
+
+	s.mux.HandleFunc("GET /pub/{id}/manifest.json", s.handlePubManifest)
+	s.mux.HandleFunc("GET /pub/{id}/resource/{href...}", s.handlePubResource)
+	s.mux.HandleFunc("POST /read/{book}/{chapter}/engine", s.handleEngineSwitch)
 }
 
 // render 用指定语言的模板渲染整页。

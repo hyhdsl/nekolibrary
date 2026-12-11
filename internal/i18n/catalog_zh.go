@@ -121,6 +121,13 @@ var catalogZH = map[string]string{
 	"err.invalid_db_driver": "未知数据库类型 %q（可选 sqlite / mysql）",
 	"err.cover_unavailable": "这本书没有可用封面",
 	"err.resource_not_found": "书内资源不存在",
+	WebEngine:            "阅读引擎",
+	WebEngineAuto:        "自动",
+	WebEngineText:        "文本",
+	WebEngineEpub:        "EPUB 排版",
+	WebEnginePdf:         "PDF",
+	WebEngineFallback:    "这本书没有 EPUB 文件，已回退到文本模式",
+	WebEngineUnsupported: "该引擎暂不可用，已回退到文本模式",
 	"err.password_mismatch": "原密码不正确",
 
 	MsgUsersHeader: "ID\tUSERNAME\tROLE\tACTIVE\tCREATED",

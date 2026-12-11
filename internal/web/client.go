@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -213,6 +214,58 @@ func (c *Client) ChapterContent(ctx context.Context, token string, bookID, chapt
 // SetProgress 写入阅读进度。
 func (c *Client) SetProgress(ctx context.Context, token string, p Progress) error {
 	return c.do(ctx, http.MethodPost, "/internal/progress", token, p, nil)
+}
+
+
+// Setting 是一条个人设置。
+type Setting struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Settings 读取当前用户的个人设置。
+func (c *Client) Settings(ctx context.Context, token string) ([]Setting, error) {
+	var res struct {
+		Items []Setting `json:"items"`
+	}
+	err := c.do(ctx, http.MethodGet, "/internal/me/settings", token, nil, &res)
+	return res.Items, err
+}
+
+// SetSetting 写入一条个人设置。
+func (c *Client) SetSetting(ctx context.Context, token, name, value string) error {
+	path := "/internal/me/settings/" + url.PathEscape(name)
+	return c.do(ctx, http.MethodPut, path, token, map[string]string{"value": value}, nil)
+}
+
+// GetBytes 读取 helper 的原始响应体（清单、书内资源等）。
+func (c *Client) GetBytes(ctx context.Context, token, path string) ([]byte, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		e := &APIError{Status: resp.StatusCode}
+		var payload struct {
+			Code string `json:"code"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&payload)
+		e.Code = payload.Code
+		return nil, "", e
+	}
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, "", err
+	}
+	return raw, resp.Header.Get("Content-Type"), nil
 }
 
 // Cover 取封面响应体，调用方负责关闭。

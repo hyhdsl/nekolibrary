@@ -120,6 +120,13 @@ var catalogEN = map[string]string{
 	"err.invalid_db_driver": "unknown database driver %q (use sqlite or mysql)",
 	"err.cover_unavailable": "no cover available for this book",
 	"err.resource_not_found": "book resource not found",
+	WebEngine:            "Engine",
+	WebEngineAuto:        "Auto",
+	WebEngineText:        "Text",
+	WebEngineEpub:        "EPUB",
+	WebEnginePdf:         "PDF",
+	WebEngineFallback:    "No EPUB file for this book; fell back to text mode",
+	WebEngineUnsupported: "This engine is not available; fell back to text mode",
 	"err.password_mismatch": "current password is incorrect",
 
 	MsgUsersHeader: "ID\tUSERNAME\tROLE\tACTIVE\tCREATED",

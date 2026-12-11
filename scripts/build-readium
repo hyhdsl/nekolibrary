@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# 一次性构建 Readium navigator 的浏览器 bundle（产物提交进仓库，日常构建不跑 node）。
+# 需要：node + npm。产物：internal/web/static/vendor/readium.js
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="/tmp/nekolibrary-readium-build"
+if [ -n "$TMPDIR" ]; then
+  work="$TMPDIR/nekolibrary-readium-build"
+fi
+
+mkdir -p "$work"
+cd "$work"
+[ -f package.json ] || npm init -y >/dev/null
+npm i @readium/navigator@2.19.0 @readium/shared esbuild --no-audit --no-fund >/dev/null
+
+cat > entry.js <<'ENTRY'
+import { EpubNavigator } from "@readium/navigator";
+import { HttpFetcher, Manifest, Publication } from "@readium/shared";
+
+async function mount(el, manifestUrl, opts) {
+  opts = opts || {};
+  const res = await fetch(manifestUrl, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("manifest " + res.status);
+  const json = await res.json();
+  const base = manifestUrl.slice(0, manifestUrl.lastIndexOf("/") + 1);
+  json.links = (json.links || []).concat([{ rel: "self", href: manifestUrl }]);
+  const manifest = Manifest.deserialize(json);
+  if (!manifest) throw new Error("invalid manifest");
+  const publication = new Publication({ manifest, fetcher: new HttpFetcher(undefined, base) });
+
+  const listeners = {
+    positionChanged: function (locator) {
+      if (!opts.onPosition) return;
+      try {
+        opts.onPosition({
+          href: locator.href,
+          progression: locator.locations ? locator.locations.progression : undefined,
+          totalProgression: locator.locations ? locator.locations.totalProgression : undefined,
+        });
+      } catch (e) {}
+    },
+  };
+
+  const nav = new EpubNavigator(el, publication, listeners, undefined, undefined, {
+    preferences: {
+      fontSize: opts.fontSize || 18,
+      lineHeight: 1.8,
+      scroll: true,
+      backgroundColor: opts.background || null,
+      textColor: opts.text || null,
+    },
+    defaults: {},
+  });
+  await nav.load();
+  window.__nekoReadiumNav = nav;
+  return nav;
+}
+
+window.NekoReadium = { mount: mount, version: "2.19.0" };
+ENTRY
+
+mkdir -p "$root/internal/web/static/vendor"
+npx esbuild entry.js --bundle --format=iife --minify --target=es2020 \
+  --outfile="$root/internal/web/static/vendor/readium.js"
+echo "built: $root/internal/web/static/vendor/readium.js"

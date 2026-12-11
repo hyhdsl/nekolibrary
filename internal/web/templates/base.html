@@ -8,5 +8,6 @@
 </head>
 <body>
 {{if .Immersive}}{{template "content" .}}{{else if .User}}{{template "shell" .}}{{else}}{{template "content" .}}{{end}}
+{{if .Toast}}<div class="toast" role="status">{{.Toast}}</div>{{end}}
 </body>
 </html>{{end}}

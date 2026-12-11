@@ -83,7 +83,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
-	name := path.Clean(r.PathValue("file"))
+	name := path.Clean(r.PathValue("path"))
 	if strings.HasPrefix(name, "..") {
 		http.NotFound(w, r)
 		return
@@ -339,6 +339,22 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	format := ""
+	hasEPUB := false
+	for _, f := range detail.Files {
+		if format == "" {
+			format = f.Format
+		}
+		if f.Format == "epub" {
+			hasEPUB = true
+		}
+	}
+	setting := s.engineOf(r)
+	engine := resolveEngine(setting, format)
+	fallback := false
+	if setting == "epub" && !hasEPUB {
+		fallback = true
+	}
 	total := len(detail.Chapters)
 	var prev, next int64
 	if idx > 0 {
@@ -352,10 +368,21 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		permille = (idx + 1) * 1000 / total
 	}
 
-	s.render(w, r, http.StatusOK, "reader", map[string]any{
+	page := "reader"
+	if engine == "epub" {
+		page = "reader_epub"
+	}
+	toast := ""
+	if fallback {
+		toast = s.t(r, i18n.WebEngineFallback)
+	}
+	s.render(w, r, http.StatusOK, page, map[string]any{
 		"Title": detail.Chapters[idx].Title,
 		"User":  user,
 		"Immersive": true,
+		"Engine":  setting,
+		"Toast":   toast,
+		"NextURL": r.URL.RequestURI(),
 		"Book":      map[string]any{"ID": bookID, "Title": detail.Book.Title},
 		"Chapter":   map[string]any{"ID": chapterID, "Title": detail.Chapters[idx].Title},
 		"Text":      content.Text,
@@ -443,6 +470,128 @@ func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+
+// engineSetting 是个人设置里的阅读引擎键。
+const engineSetting = "reader.engine"
+
+// engineOf 读取用户的引擎设置，默认 auto。
+func (s *Server) engineOf(r *http.Request) string {
+	items, err := s.client.Settings(r.Context(), s.sessionToken(r))
+	if err != nil {
+		return "auto"
+	}
+	for _, it := range items {
+		if it.Name == engineSetting && it.Value != "" {
+			return it.Value
+		}
+	}
+	return "auto"
+}
+
+func resolveEngine(setting, format string) string {
+	switch setting {
+	case "text":
+		return "text"
+	case "epub":
+		if format == "epub" {
+			return "epub"
+		}
+		return "text"
+	case "pdf":
+		return "text"
+	default:
+		if format == "epub" {
+			return "epub"
+		}
+		return "text"
+	}
+}
+
+func (s *Server) handleEngineSwitch(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.renderError(w, r, http.StatusBadRequest, err)
+		return
+	}
+	engine := r.PostFormValue("engine")
+	switch engine {
+	case "auto", "text", "epub", "pdf":
+	default:
+		engine = "auto"
+	}
+	if err := s.client.SetSetting(r.Context(), s.sessionToken(r), engineSetting, engine); err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+	back := r.PostFormValue("next")
+	if back == "" || !strings.HasPrefix(back, "/") {
+		back = r.Referer()
+	}
+	if back == "" || !strings.HasPrefix(back, "/") {
+		back = "/"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func (s *Server) handlePubManifest(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	raw, _, err := s.client.GetBytes(r.Context(), s.sessionToken(r),
+		fmt.Sprintf("/internal/publications/%d/manifest.json", id))
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/ld+json; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(raw)
+}
+
+func (s *Server) handlePubResource(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	href := r.PathValue("href")
+	if href == "" {
+		http.NotFound(w, r)
+		return
+	}
+	raw, contentType, err := s.client.GetBytes(r.Context(), s.sessionToken(r),
+		fmt.Sprintf("/internal/publications/%d/resource/%s", id, escapePath(href)))
+	if err != nil {
+		s.renderError(w, r, http.StatusNotFound, err)
+		return
+	}
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(raw)
+}
+
+func escapePath(href string) string {
+	parts := strings.Split(href, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
 }
 
 func initialOf(title string) string {
