@@ -58,6 +58,10 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /internal/me/sessions", s.auth(s.handleListMySessions))
 	s.mux.Handle("DELETE /internal/me/sessions/{id}", s.auth(s.handleRevokeMySession))
 	s.mux.Handle("GET /internal/books/{id}/cover", s.auth(s.handleBookCover))
+
+	// 渲染引擎（Readium 等）：RWPM 清单与书内资源
+	s.mux.Handle("GET /internal/publications/{id}/manifest.json", s.auth(s.handlePublicationManifest))
+	s.mux.Handle("GET /internal/publications/{id}/resource/{href...}", s.auth(s.handlePublicationResource))
 }
 
 type authedHandler func(http.ResponseWriter, *http.Request, core.User)

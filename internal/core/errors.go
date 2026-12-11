@@ -24,6 +24,7 @@ const (
 	CodeBookMissing      = "book_not_found"
 	CodeForbidden        = "forbidden"
 	CodeCoverMissing     = "cover_unavailable"
+	CodeResourceMissing  = "resource_not_found"
 	CodePasswordMismatch = "password_mismatch"
 )
 

@@ -119,6 +119,7 @@ var catalogEN = map[string]string{
 	"err.invalid_book_id":   "book id must be a number: %s",
 	"err.invalid_db_driver": "unknown database driver %q (use sqlite or mysql)",
 	"err.cover_unavailable": "no cover available for this book",
+	"err.resource_not_found": "book resource not found",
 	"err.password_mismatch": "current password is incorrect",
 
 	MsgUsersHeader: "ID\tUSERNAME\tROLE\tACTIVE\tCREATED",

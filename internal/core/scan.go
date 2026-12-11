@@ -165,6 +165,15 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		})
 	}
 
+	resources := make([]store.Resource, 0, len(parsed.Resources))
+	for _, r := range parsed.Resources {
+		resources = append(resources, store.Resource{
+			Href:       r.Href,
+			MediaType:  r.MediaType,
+			Properties: r.Properties,
+		})
+	}
+
 	if dryRun {
 		if found {
 			report.Updated++
@@ -201,6 +210,9 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		if _, err := st.ReplaceChapters(ctx, existing.BookID, chapters); err != nil {
 			return err
 		}
+		if _, err := st.ReplaceBookResources(ctx, existing.BookID, resources); err != nil {
+			return err
+		}
 		report.Updated++
 		return nil
 	}
@@ -232,6 +244,9 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 	}
 
 	if _, err := st.ReplaceChapters(ctx, bookID, chapters); err != nil {
+		return err
+	}
+	if _, err := st.ReplaceBookResources(ctx, bookID, resources); err != nil {
 		return err
 	}
 	report.Imported++

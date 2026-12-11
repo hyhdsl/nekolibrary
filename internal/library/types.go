@@ -36,12 +36,20 @@ type Chapter struct {
 	CharCount int
 }
 
+// Resource 是 EPUB 清单里的一项（正文片段、图片、样式等）。
+type Resource struct {
+	Href       string
+	MediaType  string
+	Properties string
+}
+
 // Parsed 是一次解析的结果。
 type Parsed struct {
-	Format   string
-	Meta     Meta
-	Chapters []Chapter
-	Warnings []string
+	Format    string
+	Meta      Meta
+	Chapters  []Chapter
+	Resources []Resource
+	Warnings  []string
 }
 
 // DetectFormat 按扩展名判断格式，返回空串表示不支持。

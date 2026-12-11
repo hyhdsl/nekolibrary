@@ -120,6 +120,7 @@ var catalogZH = map[string]string{
 	"err.invalid_book_id":   "书籍 id 必须是数字: %s",
 	"err.invalid_db_driver": "未知数据库类型 %q（可选 sqlite / mysql）",
 	"err.cover_unavailable": "这本书没有可用封面",
+	"err.resource_not_found": "书内资源不存在",
 	"err.password_mismatch": "原密码不正确",
 
 	MsgUsersHeader: "ID\tUSERNAME\tROLE\tACTIVE\tCREATED",

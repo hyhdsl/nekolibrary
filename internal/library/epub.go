@@ -116,6 +116,23 @@ func parseEPUB(filePath string) (Parsed, error) {
 	out.Meta.Identifier = strings.TrimSpace(pkg.Metadata.Identifier)
 	out.Meta.Description = strings.TrimSpace(pkg.Metadata.Description)
 
+	// 资源清单：按 manifest 顺序记录，供渲染引擎按 href 取原书文件。
+	for _, item := range pkg.Manifest.Items {
+		if strings.Contains(item.Href, "://") {
+			continue
+		}
+		href := resolveHref(baseDir, item.Href)
+		mt := item.MediaType
+		if mt == "" {
+			mt = mediaTypeForHref(href)
+		}
+		out.Resources = append(out.Resources, Resource{
+			Href:       href,
+			MediaType:  mt,
+			Properties: item.Properties,
+		})
+	}
+
 	// 封面：优先 properties=cover-image，其次 meta name=cover 指向的 id
 	for _, item := range pkg.Manifest.Items {
 		if strings.Contains(item.Properties, "cover-image") {
@@ -188,6 +205,78 @@ func parseEPUB(filePath string) (Parsed, error) {
 		return Parsed{}, fmt.Errorf("library: epub spine is empty")
 	}
 	return out, nil
+}
+
+// maxResourceBytes 限制单个 EPUB 资源的大小，避免压缩炸弹一次吃满内存。
+const maxResourceBytes = 64 << 20
+
+// ReadEPUBEntry 读取 EPUB 内一个资源的原始字节。
+func ReadEPUBEntry(filePath, href string) ([]byte, error) {
+	zr, err := zip.OpenReader(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("library: open epub: %w", err)
+	}
+	defer func() { _ = zr.Close() }()
+
+	name := strings.TrimPrefix(path.Clean("/"+href), "/")
+	for _, f := range zr.File {
+		if f.Name != name {
+			continue
+		}
+		if f.UncompressedSize64 > maxResourceBytes {
+			return nil, fmt.Errorf("library: epub entry too large: %s (%d bytes)", href, f.UncompressedSize64)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, fmt.Errorf("library: open epub entry %s: %w", href, err)
+		}
+		defer func() { _ = rc.Close() }()
+		raw, err := io.ReadAll(io.LimitReader(rc, maxResourceBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("library: read epub entry %s: %w", href, err)
+		}
+		return raw, nil
+	}
+	return nil, fmt.Errorf("library: epub entry not found: %s", href)
+}
+
+func mediaTypeForHref(href string) string {
+	switch strings.ToLower(path.Ext(href)) {
+	case ".xhtml", ".html", ".htm":
+		return "application/xhtml+xml"
+	case ".css":
+		return "text/css"
+	case ".js":
+		return "text/javascript"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".svg":
+		return "image/svg+xml"
+	case ".webp":
+		return "image/webp"
+	case ".woff":
+		return "font/woff"
+	case ".woff2":
+		return "font/woff2"
+	case ".ttf":
+		return "font/ttf"
+	case ".otf":
+		return "font/otf"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".mp4":
+		return "video/mp4"
+	case ".ncx":
+		return "application/x-dtbncx+xml"
+	case ".opf":
+		return "application/oebps-package+xml"
+	default:
+		return "application/octet-stream"
+	}
 }
 
 type navEntry struct {
