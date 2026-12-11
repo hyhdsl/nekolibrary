@@ -170,6 +170,7 @@ const (
 	WebErrorHint    = "web.error.hint"
 	WebErrorBack    = "web.error.back"
 	WebContinueEmpty = "web.continue.empty"
+	WebContinueCount = "web.continue.count"
 	WebAdminTitle   = "web.admin.title"
 	WebAdminNote    = "web.admin.note"
 	WebAdminPlanned = "web.admin.planned"

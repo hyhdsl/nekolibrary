@@ -122,6 +122,7 @@ var catalogZH = map[string]string{
 	"err.cover_unavailable": "这本书没有可用封面",
 	"err.resource_not_found": "书内资源不存在",
 	WebContinueEmpty: "还没有阅读记录，去书架挑一本开始吧",
+	WebContinueCount: "共 %d 条阅读记录",
 	WebAdminTitle:   "管理后台",
 	WebAdminNote:    "管理后台正在建设中。当前的管理操作仍可通过 CLI 执行。",
 	WebAdminPlanned: "计划模块：仪表盘 · 书库扫描 · 书籍管理 · 用户管理",

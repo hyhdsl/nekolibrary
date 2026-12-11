@@ -121,6 +121,7 @@ var catalogEN = map[string]string{
 	"err.cover_unavailable": "no cover available for this book",
 	"err.resource_not_found": "book resource not found",
 	WebContinueEmpty: "No reading history yet. Pick a book from the shelf.",
+	WebContinueCount: "%d reading record(s)",
 	WebAdminTitle:   "Admin",
 	WebAdminNote:    "The admin panel is under construction. Administrative actions are still available via the CLI.",
 	WebAdminPlanned: "Planned: dashboard · scan · books · users",
