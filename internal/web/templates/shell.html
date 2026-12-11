@@ -9,9 +9,9 @@
 <div class="layout">
   <aside class="sidebar">
     <a class="nav{{if eq .Active "books"}} active{{end}}" href="/">{{t "web.nav.books"}}</a>
-    <a class="nav{{if eq .Active "continue"}} active{{end}}" href="/#continue">{{t "web.nav.continue"}}</a>
+    <a class="nav{{if eq .Active "continue"}} active{{end}}" href="/continue">{{t "web.nav.continue"}}</a>
     <a class="nav{{if eq .Active "me"}} active{{end}}" href="/me">{{t "web.nav.me"}}</a>
-    {{if .IsAdmin}}<a class="nav nav-admin" href="/">{{t "web.nav.admin"}}</a>{{end}}
+    {{if .IsAdmin}}<a class="nav nav-admin{{if eq .Active "admin"}} active{{end}}" href="/admin">{{t "web.nav.admin"}}</a>{{end}}
   </aside>
   <main class="content">{{template "content" .}}</main>
 </div>

@@ -1,0 +1,25 @@
+{{define "content"}}
+<section class="page-head">
+  <h1>{{t "web.nav.continue"}}</h1>
+  <p class="muted">{{t "web.shelf.count" .Total}}</p>
+</section>
+{{if .Items}}
+<ul class="continue-list">
+  {{range .Items}}
+  <li class="continue-row">
+    <a class="continue-title" href="{{.Href}}">{{.Title}}</a>
+    <span class="muted">{{.Author}}</span>
+    <span class="continue-progress">
+      <span class="progress"><span style="width:{{.Percent}}%"></span></span>
+      <span class="muted">{{t "web.shelf.read" .Percent}}</span>
+    </span>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<div class="empty">
+  <h2>{{t "web.nav.continue"}}</h2>
+  <p>{{t "web.continue.empty"}}</p>
+</div>
+{{end}}
+{{end}}

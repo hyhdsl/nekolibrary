@@ -1,0 +1,11 @@
+{{define "content"}}
+<main class="admin-placeholder">
+  <a class="back" href="/">{{t "web.book.back"}}</a>
+  <h1>{{t "web.admin.title"}}</h1>
+  <p>{{t "web.admin.note"}}</p>
+  <p class="muted">{{t "web.admin.planned"}}</p>
+  <pre class="admin-cli">nekolibrary library scan --root /srv/books
+nekolibrary users list
+nekolibrary books list</pre>
+</main>
+{{end}}

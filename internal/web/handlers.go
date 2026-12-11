@@ -216,27 +216,12 @@ func (s *Server) handleBooks(w http.ResponseWriter, r *http.Request) {
 		items = append(items, item)
 	}
 
-	continueItems := make([]map[string]any, 0, len(cont))
-	for _, it := range cont {
-		var chapter int64
-		if it.Progress.ChapterID != nil {
-			chapter = *it.Progress.ChapterID
-		}
-		continueItems = append(continueItems, map[string]any{
-			"Title":        it.Book.Title,
-			"BookID":       it.Book.ID,
-			"ChapterID":    chapter,
-			"PercentLabel": s.t(r, i18n.WebShelfRead, percentOf(it.Progress)),
-		})
-	}
-
 	s.render(w, r, http.StatusOK, "books", map[string]any{
 		"Title":    s.t(r, i18n.WebShelfTitle),
 		"User":     user,
 		"Active":   "books",
 		"Books":    items,
 		"Total":    len(items),
-		"Continue": continueItems,
 		"IsAdmin":  user.Role == "admin",
 	})
 }
@@ -703,6 +688,60 @@ func percentOf(p Progress) int {
 		return 100
 	}
 	return (p.PercentPermille + 5) / 10
+}
+
+
+// handleContinuePage 渲染独立的「继续阅读」页。
+func (s *Server) handleContinuePage(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.client.Continue(r.Context(), s.sessionToken(r), 50)
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		href := fmt.Sprintf("/books/%d", it.Book.ID)
+		if it.Progress.ChapterID != nil && *it.Progress.ChapterID > 0 {
+			href = fmt.Sprintf("/read/%d/%d", it.Book.ID, *it.Progress.ChapterID)
+		}
+		out = append(out, map[string]any{
+			"Href":    href,
+			"Title":   it.Book.Title,
+			"Author":  it.Book.Author,
+			"Percent": percentOf(it.Progress),
+		})
+	}
+
+	s.render(w, r, http.StatusOK, "continue", map[string]any{
+		"Title":   s.t(r, i18n.WebNavContinue),
+		"User":    user,
+		"Active":  "continue",
+		"Items":   out,
+		"Total":   len(out),
+		"IsAdmin": user.Role == "admin",
+	})
+}
+
+// handleAdmin 是管理后台的占位页；管理员专属。
+func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if user.Role != "admin" {
+		s.renderError(w, r, http.StatusForbidden, &APIError{Status: http.StatusForbidden, Code: "forbidden"})
+		return
+	}
+	s.render(w, r, http.StatusOK, "admin", map[string]any{
+		"Title":     s.t(r, i18n.WebAdminTitle),
+		"User":      user,
+		"Immersive": true,
+	})
 }
 
 func initialOf(title string) string {

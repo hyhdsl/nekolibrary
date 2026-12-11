@@ -20,14 +20,4 @@
   <p>{{t "web.shelf.empty_hint"}}</p>
 </div>
 {{end}}
-{{if .Continue}}
-<section class="continue">
-  <h2>{{t "web.nav.continue"}}</h2>
-  <ul class="continue-list">
-    {{range .Continue}}
-    <li><a href="/read/{{.BookID}}/{{.ChapterID}}">{{.Title}}</a><span class="muted">{{.PercentLabel}}</span></li>
-    {{end}}
-  </ul>
-</section>
-{{end}}
 {{end}}
