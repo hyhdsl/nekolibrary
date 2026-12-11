@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · {{t "web.app.name"}}</title>
-<link rel="stylesheet" href="/static/app.css?v={{.Version}}">
+<link rel="stylesheet" href="/static/app.css?v={{.AssetVersion}}">
 </head>
 <body>
 {{if .Immersive}}{{template "content" .}}{{else if .User}}{{template "shell" .}}{{else}}{{template "content" .}}{{end}}

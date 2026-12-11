@@ -7,7 +7,9 @@ package web
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"html/template"
 	"io/fs"
@@ -43,6 +45,7 @@ type Server struct {
 	mux        *http.ServeMux
 	templates  map[i18n.Lang]map[string]*template.Template
 	staticFS   fs.FS
+	assetVer   string
 }
 
 var pageFiles = []string{"login", "books", "book", "reader", "reader_epub", "me", "error"}
@@ -60,11 +63,12 @@ func New(cfg Config) *Server {
 		panic(err)
 	}
 	s := &Server{
-		cfg:       cfg,
-		client:    NewClient(cfg.HelperURL),
-		mux:       http.NewServeMux(),
-		staticFS:  staticFS,
-		templates: map[i18n.Lang]map[string]*template.Template{},
+		cfg:         cfg,
+		client:      NewClient(cfg.HelperURL),
+		mux:         http.NewServeMux(),
+		staticFS:    staticFS,
+		assetVer:    hashStatic(staticFS, cfg.Version),
+		templates:   map[i18n.Lang]map[string]*template.Template{},
 	}
 	s.loadTemplates()
 	s.routes()
@@ -135,6 +139,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if _, ok := data["Version"]; !ok {
 		data["Version"] = s.cfg.Version
 	}
+	if _, ok := data["AssetVersion"]; !ok {
+		data["AssetVersion"] = s.assetVer
+	}
 	theme := themeOf(r)
 	data["Theme"] = theme
 	data["ThemeAttr"] = themeAttr(theme)
@@ -150,6 +157,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if err := t.ExecuteTemplate(w, "base", data); err != nil {
@@ -209,6 +217,27 @@ func parseAcceptLanguage(header string) (i18n.Lang, bool) {
 		}
 	}
 	return "", false
+}
+
+// hashStatic 按静态文件内容算一个版本号，保证资源更新后 URL 变化、绕过 immutable 缓存。
+func hashStatic(fsys fs.FS, fallback string) string {
+	h := sha256.New()
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, readErr := fs.ReadFile(fsys, path)
+		if readErr != nil {
+			return readErr
+		}
+		_, _ = h.Write([]byte(path))
+		_, _ = h.Write(raw)
+		return nil
+	})
+	if err != nil {
+		return fallback
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
 type gzipResponseWriter struct {

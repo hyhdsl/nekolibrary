@@ -1,8 +1,8 @@
 {{define "content"}}
 <header class="reader-bar">
   <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
+  <span class="reader-pos muted">{{t "web.reader.pos" .Position .Total}}</span>
   <div class="reader-meta">
-    <span class="muted">{{t "web.reader.pos" .Position .Total}}</span>
     <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
       <label class="engine">{{t "web.engine"}}
         <select name="engine" onchange="this.form.submit()">
@@ -15,13 +15,13 @@
       <input type="hidden" name="next" value="{{.NextURL}}">
       <noscript><button class="text-btn" type="submit">OK</button></noscript>
     </form>
+    <form method="post" action="/progress" class="inline">
+      <input type="hidden" name="bookId" value="{{.Book.ID}}">
+      <input type="hidden" name="chapterId" value="{{.Chapter.ID}}">
+      <input type="hidden" name="percentPermille" value="{{.PercentPermille}}">
+      <button class="text-btn" type="submit">{{t "web.reader.mark"}}</button>
+    </form>
   </div>
-  <form method="post" action="/progress" class="inline">
-    <input type="hidden" name="bookId" value="{{.Book.ID}}">
-    <input type="hidden" name="chapterId" value="{{.Chapter.ID}}">
-    <input type="hidden" name="percentPermille" value="{{.PercentPermille}}">
-    <button class="text-btn" type="submit">{{t "web.reader.mark"}}</button>
-  </form>
 </header>
 <article class="reader">
   <h1>{{.Chapter.Title}}</h1>

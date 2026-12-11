@@ -351,6 +351,10 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	setting := s.engineOf(r)
+	if forced := r.URL.Query().Get("engine"); forced == "text" || forced == "epub" || forced == "pdf" {
+		// 单次覆盖，不写设置：Readium 渲染失败时页内可一键回退文本。
+		setting = forced
+	}
 	engine := resolveEngine(setting, format)
 	fallback := false
 	if setting == "epub" && !hasEPUB {
