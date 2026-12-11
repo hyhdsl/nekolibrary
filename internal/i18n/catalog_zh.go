@@ -133,6 +133,7 @@ var catalogZH = map[string]string{
 	WebPDFPrev:      "上一页",
 	WebPDFNext:      "下一页",
 	WebPDFJump:      "跳转",
+	WebPDFOnly:      "PDF 目前只能使用 PDF 引擎，已自动切换",
 	WebEngine:            "阅读引擎",
 	WebEngineAuto:        "自动",
 	WebEngineText:        "文本",

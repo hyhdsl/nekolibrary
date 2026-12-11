@@ -352,6 +352,13 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 	}
 	engine := resolveEngine(setting, format)
 
+	// PDF 目前只有 pdf.js 一种可用渲染器；误选文本/EPUB 时强制回 pdf 并提示。
+	pdfOnlyToast := ""
+	if format == "pdf" && engine != "pdf" {
+		engine = "pdf"
+		pdfOnlyToast = s.t(r, i18n.WebPDFOnly)
+	}
+
 	var content ChapterContent
 	if engine != "pdf" {
 		content, err = s.client.ChapterContent(r.Context(), token, bookID, chapterID)
@@ -409,7 +416,7 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 	if engine == "pdf" {
 		page = "reader_pdf"
 	}
-	toast := ""
+	toast := pdfOnlyToast
 	if fallback {
 		toast = s.t(r, i18n.WebEngineFallback)
 	}
@@ -417,7 +424,7 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		"Title": detail.Chapters[idx].Title,
 		"User":  user,
 		"Immersive": true,
-		"Engine":     setting,
+		"Engine":     displayEngine(setting, format),
 		"Toast":      toast,
 		"NextURL":    r.URL.RequestURI(),
 		"ChapterMap":  chapterMap,
@@ -882,6 +889,14 @@ func (s *Server) handlePDFCover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// displayEngine 决定引擎下拉显示值：PDF 书实际只能用 pdf.js，显示 pdf。
+func displayEngine(setting, format string) string {
+	if format == "pdf" && setting != "auto" {
+		return "pdf"
+	}
+	return setting
 }
 
 func maxInt(a, b int) int {

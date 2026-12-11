@@ -132,6 +132,7 @@ var catalogEN = map[string]string{
 	WebPDFPrev:      "Previous page",
 	WebPDFNext:      "Next page",
 	WebPDFJump:      "Go",
+	WebPDFOnly:      "PDF books can only use the PDF engine; switched automatically",
 	WebEngine:            "Engine",
 	WebEngineAuto:        "Auto",
 	WebEngineText:        "Text",

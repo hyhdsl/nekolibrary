@@ -68,25 +68,37 @@ async function uploadCover() {
   } catch (e) {}
 }
 
-async function render() {
+let pdfDoc = null;
+
+async function renderPage() {
   try {
-    const pdf = await pdfjsLib.getDocument({ url: "/books/" + bookId + "/file?format=pdf", withCredentials: true }).promise;
-    const page = await pdf.getPage(pageNumber);
+    if (!pdfDoc) {
+      pdfDoc = await pdfjsLib.getDocument({ url: "/books/" + bookId + "/file?format=pdf", withCredentials: true }).promise;
+    }
+    const page = await pdfDoc.getPage(pageNumber);
     const base = page.getViewport({ scale: 1 });
     const maxWidth = Math.min(window.innerWidth - 64, 1100);
-    const scale = maxWidth / base.width;
+    const scale = Math.max(maxWidth, 320) / base.width;
     const viewport = page.getViewport({ scale: scale });
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
     await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
     status.textContent = "";
-    postProgress();
-    if (needsCover && pageNumber === 1) uploadCover();
   } catch (err) {
     status.textContent = "PDF error: " + (err && err.message ? err.message : err);
   }
 }
 
-render();
+(async function () {
+  await renderPage();
+  postProgress();
+  if (needsCover && pageNumber === 1) uploadCover();
+})();
+
+let resizeTimer = null;
+window.addEventListener("resize", function () {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(renderPage, 150);
+});
 </script>
 {{end}}

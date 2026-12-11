@@ -181,6 +181,7 @@ const (
 	WebPDFPrev      = "web.pdf.prev"
 	WebPDFNext      = "web.pdf.next"
 	WebPDFJump      = "web.pdf.jump"
+	WebPDFOnly      = "web.pdf.only"
 	WebEngine       = "web.engine"
 	WebEngineAuto   = "web.engine.auto"
 	WebEngineText   = "web.engine.text"
