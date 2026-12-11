@@ -47,7 +47,7 @@ func Parse(s string) (Hash, error) {
 		raw, err = base64.URLEncoding.DecodeString(s)
 	}
 	if err != nil {
-		return Hash{}, fmt.Errorf("contenthash: 不是合法的 base64url: %w", err)
+		return Hash{}, fmt.Errorf("contenthash: invalid base64url: %w", err)
 	}
 	return FromBytes(raw)
 }
@@ -55,7 +55,7 @@ func Parse(s string) (Hash, error) {
 // FromBytes 从原始字节构造摘要，长度必须为 32。
 func FromBytes(raw []byte) (Hash, error) {
 	if len(raw) != Size {
-		return Hash{}, fmt.Errorf("contenthash: 摘要长度应为 %d 字节，实际 %d", Size, len(raw))
+		return Hash{}, fmt.Errorf("contenthash: hash length must be %d bytes, got %d", Size, len(raw))
 	}
 	var h Hash
 	copy(h[:], raw)
@@ -67,7 +67,7 @@ func SumReader(r io.Reader) (Hash, error) {
 	var h Hash
 	hasher := sha256.New()
 	if _, err := io.Copy(hasher, r); err != nil {
-		return Hash{}, fmt.Errorf("contenthash: 读取内容失败: %w", err)
+		return Hash{}, fmt.Errorf("contenthash: read content: %w", err)
 	}
 	copy(h[:], hasher.Sum(nil))
 	return h, nil
@@ -77,7 +77,7 @@ func SumReader(r io.Reader) (Hash, error) {
 func SumFile(path string) (Hash, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return Hash{}, fmt.Errorf("contenthash: 打开文件失败: %w", err)
+		return Hash{}, fmt.Errorf("contenthash: open file: %w", err)
 	}
 	defer func() { _ = f.Close() }()
 	return SumReader(f)

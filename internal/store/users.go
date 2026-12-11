@@ -26,11 +26,11 @@ func (r Role) Valid() bool { return r == RoleAdmin || r == RoleUser }
 
 var (
 	// ErrUserNotFound 表示用户不存在。
-	ErrUserNotFound = errors.New("store: 用户不存在")
+	ErrUserNotFound = errors.New("store: user not found")
 	// ErrDuplicateUsername 表示用户名已被占用。
-	ErrDuplicateUsername = errors.New("store: 用户名已存在")
+	ErrDuplicateUsername = errors.New("store: username already exists")
 	// ErrInvalidRole 表示角色取值非法。
-	ErrInvalidRole = errors.New("store: 非法用户角色")
+	ErrInvalidRole = errors.New("store: invalid user role")
 )
 
 // User 是一个账号。管理员与普通用户同表，靠 Role 区分。
@@ -52,10 +52,10 @@ const userColumns = "id, username, display_name, email, role, password_hash, is_
 // CreateUser 创建账号，未指定 ID 时生成 UUIDv7；新账号默认启用。
 func (s *Store) CreateUser(ctx context.Context, u User) (uuidv7.UUID, error) {
 	if strings.TrimSpace(u.Username) == "" {
-		return uuidv7.UUID{}, errors.New("store: 用户名不能为空")
+		return uuidv7.UUID{}, errors.New("store: username is required")
 	}
 	if u.PasswordHash == "" {
-		return uuidv7.UUID{}, errors.New("store: 密码哈希不能为空")
+		return uuidv7.UUID{}, errors.New("store: password hash is required")
 	}
 	if u.Role == "" {
 		u.Role = RoleUser
@@ -74,7 +74,7 @@ func (s *Store) CreateUser(ctx context.Context, u User) (uuidv7.UUID, error) {
 		if isDuplicateKey(err) {
 			return uuidv7.UUID{}, fmt.Errorf("%w: %s", ErrDuplicateUsername, u.Username)
 		}
-		return uuidv7.UUID{}, fmt.Errorf("store: 创建用户失败: %w", err)
+		return uuidv7.UUID{}, fmt.Errorf("store: create user: %w", err)
 	}
 	return u.ID, nil
 }
@@ -113,7 +113,7 @@ func (s *Store) ListUsers(ctx context.Context, limit, offset int) ([]User, error
 	rows, err := s.db.QueryContext(ctx,
 		"SELECT "+userColumns+" FROM users ORDER BY created_at, id LIMIT ? OFFSET ?", limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("store: 列出用户失败: %w", err)
+		return nil, fmt.Errorf("store: list users: %w", err)
 	}
 	defer rows.Close()
 
@@ -131,16 +131,16 @@ func (s *Store) ListUsers(ctx context.Context, limit, offset int) ([]User, error
 // UpdateUserProfile 更新昵称与邮箱（用户名与角色另行修改）。
 func (s *Store) UpdateUserProfile(ctx context.Context, id uuidv7.UUID, displayName, email string) error {
 	stmt := "UPDATE users SET display_name = ?, email = ?, updated_at = " + s.dialect.NowExpr() + " WHERE id = ?"
-	return s.execAffectingOne(ctx, stmt, "更新用户资料", displayName, email, id.Bytes())
+	return s.execAffectingOne(ctx, stmt, "update user profile", displayName, email, id.Bytes())
 }
 
 // UpdateUserPassword 替换密码哈希。
 func (s *Store) UpdateUserPassword(ctx context.Context, id uuidv7.UUID, passwordHash string) error {
 	if passwordHash == "" {
-		return errors.New("store: 密码哈希不能为空")
+		return errors.New("store: password hash is required")
 	}
 	stmt := "UPDATE users SET password_hash = ?, updated_at = " + s.dialect.NowExpr() + " WHERE id = ?"
-	return s.execAffectingOne(ctx, stmt, "更新密码", passwordHash, id.Bytes())
+	return s.execAffectingOne(ctx, stmt, "update password", passwordHash, id.Bytes())
 }
 
 // SetUserRole 修改角色。
@@ -149,30 +149,30 @@ func (s *Store) SetUserRole(ctx context.Context, id uuidv7.UUID, role Role) erro
 		return fmt.Errorf("%w: %s", ErrInvalidRole, role)
 	}
 	stmt := "UPDATE users SET role = ?, updated_at = " + s.dialect.NowExpr() + " WHERE id = ?"
-	return s.execAffectingOne(ctx, stmt, "更新用户角色", string(role), id.Bytes())
+	return s.execAffectingOne(ctx, stmt, "update user role", string(role), id.Bytes())
 }
 
 // SetUserActive 启用或停用账号。
 func (s *Store) SetUserActive(ctx context.Context, id uuidv7.UUID, active bool) error {
 	stmt := "UPDATE users SET is_active = ?, updated_at = " + s.dialect.NowExpr() + " WHERE id = ?"
-	return s.execAffectingOne(ctx, stmt, "更新用户状态", boolToInt(active), id.Bytes())
+	return s.execAffectingOne(ctx, stmt, "update user status", boolToInt(active), id.Bytes())
 }
 
 // TouchLastLogin 记录最近登录时间。
 func (s *Store) TouchLastLogin(ctx context.Context, id uuidv7.UUID) error {
 	stmt := "UPDATE users SET last_login_at = " + s.dialect.NowExpr() + " WHERE id = ?"
-	return s.execAffectingOne(ctx, stmt, "更新最近登录时间", id.Bytes())
+	return s.execAffectingOne(ctx, stmt, "update last login", id.Bytes())
 }
 
 // DeleteUser 删除用户；会话与个人设置由外键级联删除。
 func (s *Store) DeleteUser(ctx context.Context, id uuidv7.UUID) (bool, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id.Bytes())
 	if err != nil {
-		return false, fmt.Errorf("store: 删除用户失败: %w", err)
+		return false, fmt.Errorf("store: delete user: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: 删除用户后无法读取影响行数: %w", err)
+		return false, fmt.Errorf("store: delete user: rows affected unavailable: %w", err)
 	}
 	return n > 0, nil
 }
@@ -183,7 +183,7 @@ func (s *Store) CountAdmins(ctx context.Context) (int, error) {
 	err := s.db.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM users WHERE role = ? AND is_active = 1", string(RoleAdmin)).Scan(&n)
 	if err != nil {
-		return 0, fmt.Errorf("store: 统计管理员失败: %w", err)
+		return 0, fmt.Errorf("store: count admins: %w", err)
 	}
 	return n, nil
 }
@@ -191,11 +191,11 @@ func (s *Store) CountAdmins(ctx context.Context) (int, error) {
 func (s *Store) execAffectingOne(ctx context.Context, stmt, action string, args ...any) error {
 	res, err := s.db.ExecContext(ctx, stmt, args...)
 	if err != nil {
-		return fmt.Errorf("store: %s失败: %w", action, err)
+		return fmt.Errorf("store: %s: %w", action, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("store: %s后无法读取影响行数: %w", action, err)
+		return fmt.Errorf("store: %s: rows affected unavailable: %w", action, err)
 	}
 	if n == 0 {
 		return ErrUserNotFound
@@ -217,12 +217,12 @@ func scanUser(row rowScanner) (User, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return User{}, err
 		}
-		return User{}, fmt.Errorf("store: 解析用户失败: %w", err)
+		return User{}, fmt.Errorf("store: scan user: %w", err)
 	}
 
 	id, err := uuidv7.FromBytes(rawID)
 	if err != nil {
-		return User{}, fmt.Errorf("store: 用户 id 损坏: %w", err)
+		return User{}, fmt.Errorf("store: corrupt user id: %w", err)
 	}
 	u.ID = id
 	u.Role = Role(role)

@@ -10,7 +10,7 @@ import (
 )
 
 // ErrContentUnavailable 表示该格式暂时无法提供正文。
-var ErrContentUnavailable = errors.New("library: 该格式暂不支持读取正文")
+var ErrContentUnavailable = errors.New("library: content not available for this format")
 
 // Content 是一章正文的两种视图：原始片段与纯文本。
 type Content struct {
@@ -30,24 +30,24 @@ func ReadChapter(filePath, format, href, nextHref string) (Content, error) {
 	case FormatPDF:
 		return Content{}, ErrContentUnavailable
 	default:
-		return Content{}, fmt.Errorf("library: 不支持的格式 %q", format)
+		return Content{}, fmt.Errorf("library: unsupported format %q", format)
 	}
 }
 
 func readEPUBChapter(filePath, href string) (Content, error) {
 	if href == "" {
-		return Content{}, fmt.Errorf("library: 章节缺少 href")
+		return Content{}, fmt.Errorf("library: chapter has no href")
 	}
 
 	zr, err := zip.OpenReader(filePath)
 	if err != nil {
-		return Content{}, fmt.Errorf("library: 打开 EPUB 失败: %w", err)
+		return Content{}, fmt.Errorf("library: open epub: %w", err)
 	}
 	defer func() { _ = zr.Close() }()
 
 	raw, err := readZipEntry(&zr.Reader, href)
 	if err != nil {
-		return Content{}, fmt.Errorf("library: 读取章节 %s 失败: %w", href, err)
+		return Content{}, fmt.Errorf("library: read chapter %s: %w", href, err)
 	}
 
 	return Content{
@@ -66,7 +66,7 @@ func readTXTChapter(filePath, href, nextHref string) (Content, error) {
 
 	raw, err := os.ReadFile(filePath)
 	if err != nil {
-		return Content{}, fmt.Errorf("library: 读取 TXT 失败: %w", err)
+		return Content{}, fmt.Errorf("library: read txt: %w", err)
 	}
 	text, err := decodeText(raw)
 	if err != nil {

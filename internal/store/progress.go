@@ -11,7 +11,7 @@ import (
 )
 
 // ErrProgressNotFound 表示该用户在这本书上还没有进度。
-var ErrProgressNotFound = errors.New("store: 阅读进度不存在")
+var ErrProgressNotFound = errors.New("store: progress not found")
 
 // Progress 是某用户在某本书上的最新阅读位置。
 //
@@ -32,22 +32,22 @@ func (p Progress) Percent() float64 { return float64(p.PercentPermille) / 1000 }
 // SetProgress 写入或覆盖某用户在某本书上的进度。
 func (s *Store) SetProgress(ctx context.Context, p Progress) error {
 	if p.UserID.IsZero() {
-		return errors.New("store: 进度必须归属用户")
+		return errors.New("store: progress must belong to a user")
 	}
 	if p.BookID <= 0 {
-		return errors.New("store: 进度必须归属书籍")
+		return errors.New("store: progress must belong to a book")
 	}
 	if p.CharOffset < 0 {
-		return errors.New("store: 字符偏移不能为负")
+		return errors.New("store: char offset must be non-negative")
 	}
 	if p.PercentPermille < 0 || p.PercentPermille > 1000 {
-		return fmt.Errorf("store: 千分比必须在 0-1000 之间，收到 %d", p.PercentPermille)
+		return fmt.Errorf("store: percent permille must be 0-1000, got %d", p.PercentPermille)
 	}
 
 	_, err := s.db.ExecContext(ctx, s.dialect.ProgressUpsertSQL(),
 		p.UserID.Bytes(), p.BookID, p.ChapterID, p.CharOffset, p.PercentPermille)
 	if err != nil {
-		return fmt.Errorf("store: 写入阅读进度失败: %w", err)
+		return fmt.Errorf("store: write progress: %w", err)
 	}
 	return nil
 }
@@ -66,7 +66,7 @@ func (s *Store) ListProgressByUser(ctx context.Context, userID uuidv7.UUID) ([]P
 		"SELECT user_id, book_id, chapter_id, char_offset, percent_permille, updated_at "+
 			"FROM reading_progress WHERE user_id = ? ORDER BY updated_at DESC, book_id DESC", userID.Bytes())
 	if err != nil {
-		return nil, fmt.Errorf("store: 列出阅读进度失败: %w", err)
+		return nil, fmt.Errorf("store: list progress: %w", err)
 	}
 	defer rows.Close()
 
@@ -86,11 +86,11 @@ func (s *Store) DeleteProgress(ctx context.Context, userID uuidv7.UUID, bookID i
 	res, err := s.db.ExecContext(ctx,
 		"DELETE FROM reading_progress WHERE user_id = ? AND book_id = ?", userID.Bytes(), bookID)
 	if err != nil {
-		return false, fmt.Errorf("store: 删除阅读进度失败: %w", err)
+		return false, fmt.Errorf("store: delete progress: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: 删除阅读进度后无法读取影响行数: %w", err)
+		return false, fmt.Errorf("store: delete progress: rows affected unavailable: %w", err)
 	}
 	return n > 0, nil
 }
@@ -107,12 +107,12 @@ func scanProgress(row rowScanner) (Progress, error) {
 		return Progress{}, ErrProgressNotFound
 	}
 	if err != nil {
-		return Progress{}, fmt.Errorf("store: 解析阅读进度失败: %w", err)
+		return Progress{}, fmt.Errorf("store: scan progress: %w", err)
 	}
 
 	p.UserID, err = uuidv7.FromBytes(rawUser)
 	if err != nil {
-		return Progress{}, fmt.Errorf("store: 进度用户 id 损坏: %w", err)
+		return Progress{}, fmt.Errorf("store: corrupt progress user id: %w", err)
 	}
 	if chapter.Valid {
 		id := chapter.Int64

@@ -196,7 +196,7 @@ func (s *Service) Login(ctx context.Context, username, password, userAgent strin
 
 	ok, err := auth.VerifyPassword(user.PasswordHash, password)
 	if err != nil {
-		return LoginResult{}, fmt.Errorf("core: 校验密码失败: %w", err)
+		return LoginResult{}, fmt.Errorf("core: verify password: %w", err)
 	}
 	if !ok {
 		return LoginResult{}, ErrBadCredentials

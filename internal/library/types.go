@@ -68,6 +68,6 @@ func ParseFile(path, format string) (Parsed, error) {
 	case FormatPDF:
 		return parsePDF(path)
 	default:
-		return Parsed{}, fmt.Errorf("library: 不支持的格式 %q", format)
+		return Parsed{}, fmt.Errorf("library: unsupported format %q", format)
 	}
 }

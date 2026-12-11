@@ -30,7 +30,7 @@ func main() {
 		LibraryRoot:  cfg.LibraryRoot,
 	})
 	if err != nil {
-		log.Fatalf("helper: 打开数据库失败: %v", err)
+		log.Fatalf("helper: open database: %v", err)
 	}
 	defer func() { _ = svc.Close() }()
 
@@ -49,7 +49,7 @@ func main() {
 		_ = srv.Shutdown(ctx)
 	}()
 
-	log.Printf("nekolibrary-helper 监听 %s", addr)
+	log.Printf("nekolibrary-helper listening on %s", addr)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("helper: %v", err)
 	}

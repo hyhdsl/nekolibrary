@@ -13,11 +13,11 @@ import (
 
 var (
 	// ErrBookNotFound 表示书籍不存在。
-	ErrBookNotFound = errors.New("store: 书籍不存在")
+	ErrBookNotFound = errors.New("store: book not found")
 	// ErrBookFileNotFound 表示书籍文件不存在。
-	ErrBookFileNotFound = errors.New("store: 书籍文件不存在")
+	ErrBookFileNotFound = errors.New("store: book file not found")
 	// ErrDuplicateFile 表示同样内容的文件已经导入过。
-	ErrDuplicateFile = errors.New("store: 相同内容的文件已存在")
+	ErrDuplicateFile = errors.New("store: duplicate file content")
 )
 
 // Book 是一本「书」，与具体文件解耦：同一本书可以有 epub/pdf/txt 等多个文件。
@@ -55,18 +55,18 @@ const bookFileColumns = "id, book_id, content_hash, format, size_bytes, path, or
 // CreateBook 插入一本书并返回自增 id。
 func (s *Store) CreateBook(ctx context.Context, b Book) (int64, error) {
 	if strings.TrimSpace(b.Title) == "" {
-		return 0, errors.New("store: 书名不能为空")
+		return 0, errors.New("store: book title is required")
 	}
 
 	res, err := s.db.ExecContext(ctx,
 		"INSERT INTO books (title, author, language, identifier, description, cover_path) VALUES (?, ?, ?, ?, ?, ?)",
 		b.Title, b.Author, b.Language, b.Identifier, b.Description, b.CoverPath)
 	if err != nil {
-		return 0, fmt.Errorf("store: 创建书籍失败: %w", err)
+		return 0, fmt.Errorf("store: create book: %w", err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return 0, fmt.Errorf("store: 读取书籍 id 失败: %w", err)
+		return 0, fmt.Errorf("store: read book id: %w", err)
 	}
 	return id, nil
 }
@@ -97,7 +97,7 @@ func (s *Store) ListBooks(ctx context.Context, limit, offset int) ([]Book, error
 	rows, err := s.db.QueryContext(ctx,
 		"SELECT "+bookColumns+" FROM books ORDER BY id DESC LIMIT ? OFFSET ?", limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("store: 列出书籍失败: %w", err)
+		return nil, fmt.Errorf("store: list books: %w", err)
 	}
 	defer rows.Close()
 
@@ -115,10 +115,10 @@ func (s *Store) ListBooks(ctx context.Context, limit, offset int) ([]Book, error
 // UpdateBook 更新书籍的可编辑字段与 updated_at。
 func (s *Store) UpdateBook(ctx context.Context, b Book) error {
 	if b.ID <= 0 {
-		return errors.New("store: 更新书籍需要有效 id")
+		return errors.New("store: update book requires a valid id")
 	}
 	if strings.TrimSpace(b.Title) == "" {
-		return errors.New("store: 书名不能为空")
+		return errors.New("store: book title is required")
 	}
 
 	stmt := "UPDATE books SET title = ?, author = ?, language = ?, identifier = ?, description = ?, cover_path = ?, updated_at = " +
@@ -127,11 +127,11 @@ func (s *Store) UpdateBook(ctx context.Context, b Book) error {
 	res, err := s.db.ExecContext(ctx, stmt,
 		b.Title, b.Author, b.Language, b.Identifier, b.Description, b.CoverPath, b.ID)
 	if err != nil {
-		return fmt.Errorf("store: 更新书籍 %d 失败: %w", b.ID, err)
+		return fmt.Errorf("store: update book %d: %w", b.ID, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("store: 更新书籍 %d 后无法读取影响行数: %w", b.ID, err)
+		return fmt.Errorf("store: update book %d: rows affected unavailable: %w", b.ID, err)
 	}
 	if n == 0 {
 		return fmt.Errorf("%w: %d", ErrBookNotFound, b.ID)
@@ -143,11 +143,11 @@ func (s *Store) UpdateBook(ctx context.Context, b Book) error {
 func (s *Store) DeleteBook(ctx context.Context, id int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM books WHERE id = ?", id)
 	if err != nil {
-		return false, fmt.Errorf("store: 删除书籍 %d 失败: %w", id, err)
+		return false, fmt.Errorf("store: delete book %d: %w", id, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: 删除书籍 %d 后无法读取影响行数: %w", id, err)
+		return false, fmt.Errorf("store: delete book %d: rows affected unavailable: %w", id, err)
 	}
 	return n > 0, nil
 }
@@ -155,10 +155,10 @@ func (s *Store) DeleteBook(ctx context.Context, id int64) (bool, error) {
 // AddBookFile 为一本书登记一份文件；内容重复时返回 ErrDuplicateFile。
 func (s *Store) AddBookFile(ctx context.Context, f BookFile) (int64, error) {
 	if f.BookID <= 0 {
-		return 0, errors.New("store: 文件必须归属一本书")
+		return 0, errors.New("store: file must belong to a book")
 	}
 	if f.ContentHash.IsZero() {
-		return 0, errors.New("store: 文件摘要不能为空")
+		return 0, errors.New("store: content hash is required")
 	}
 
 	res, err := s.db.ExecContext(ctx,
@@ -170,12 +170,12 @@ func (s *Store) AddBookFile(ctx context.Context, f BookFile) (int64, error) {
 		if isDuplicateKey(err) {
 			return 0, fmt.Errorf("%w: %s", ErrDuplicateFile, f.ContentHash.String())
 		}
-		return 0, fmt.Errorf("store: 登记书籍文件失败: %w", err)
+		return 0, fmt.Errorf("store: insert book file: %w", err)
 	}
 
 	id, err := res.LastInsertId()
 	if err != nil {
-		return 0, fmt.Errorf("store: 读取书籍文件 id 失败: %w", err)
+		return 0, fmt.Errorf("store: read book file id: %w", err)
 	}
 	return id, nil
 }
@@ -183,10 +183,10 @@ func (s *Store) AddBookFile(ctx context.Context, f BookFile) (int64, error) {
 // UpdateBookFile 更新已存在文件的可变元信息（内容哈希、大小、mtime、封面、页数）。
 func (s *Store) UpdateBookFile(ctx context.Context, f BookFile) error {
 	if f.ID <= 0 {
-		return errors.New("store: 更新文件需要有效 id")
+		return errors.New("store: update file requires a valid id")
 	}
 	if f.ContentHash.IsZero() {
-		return errors.New("store: 文件摘要不能为空")
+		return errors.New("store: content hash is required")
 	}
 
 	res, err := s.db.ExecContext(ctx,
@@ -198,11 +198,11 @@ func (s *Store) UpdateBookFile(ctx context.Context, f BookFile) error {
 		if isDuplicateKey(err) {
 			return fmt.Errorf("%w: %s", ErrDuplicateFile, f.ContentHash.String())
 		}
-		return fmt.Errorf("store: 更新书籍文件 %d 失败: %w", f.ID, err)
+		return fmt.Errorf("store: update book file %d: %w", f.ID, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("store: 更新书籍文件 %d 后无法读取影响行数: %w", f.ID, err)
+		return fmt.Errorf("store: update book file %d: rows affected unavailable: %w", f.ID, err)
 	}
 	if n == 0 {
 		return fmt.Errorf("%w: %d", ErrBookFileNotFound, f.ID)
@@ -213,7 +213,7 @@ func (s *Store) UpdateBookFile(ctx context.Context, f BookFile) error {
 // FindBookFileByHash 按内容摘要查文件，用于重复导入检测。
 func (s *Store) FindBookFileByHash(ctx context.Context, h contenthash.Hash) (BookFile, error) {
 	if h.IsZero() {
-		return BookFile{}, errors.New("store: 摘要不能为空")
+		return BookFile{}, errors.New("store: content hash is required")
 	}
 
 	row := s.db.QueryRowContext(ctx,
@@ -249,7 +249,7 @@ func (s *Store) ListBookFiles(ctx context.Context, bookID int64) ([]BookFile, er
 	rows, err := s.db.QueryContext(ctx,
 		"SELECT "+bookFileColumns+" FROM book_files WHERE book_id = ? ORDER BY id", bookID)
 	if err != nil {
-		return nil, fmt.Errorf("store: 列出书籍文件失败: %w", err)
+		return nil, fmt.Errorf("store: list book files: %w", err)
 	}
 	defer rows.Close()
 
@@ -268,11 +268,11 @@ func (s *Store) ListBookFiles(ctx context.Context, bookID int64) ([]BookFile, er
 func (s *Store) DeleteBookFile(ctx context.Context, id int64) (bool, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM book_files WHERE id = ?", id)
 	if err != nil {
-		return false, fmt.Errorf("store: 删除书籍文件 %d 失败: %w", id, err)
+		return false, fmt.Errorf("store: delete book file %d: %w", id, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: 删除书籍文件 %d 后无法读取影响行数: %w", id, err)
+		return false, fmt.Errorf("store: delete book file %d: rows affected unavailable: %w", id, err)
 	}
 	return n > 0, nil
 }
@@ -292,7 +292,7 @@ func scanBook(row rowScanner) (Book, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Book{}, err
 		}
-		return Book{}, fmt.Errorf("store: 解析书籍失败: %w", err)
+		return Book{}, fmt.Errorf("store: scan book: %w", err)
 	}
 	b.CreatedAt = time.Unix(created, 0)
 	b.UpdatedAt = time.Unix(updated, 0)
@@ -311,12 +311,12 @@ func scanBookFile(row rowScanner) (BookFile, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return BookFile{}, err
 		}
-		return BookFile{}, fmt.Errorf("store: 解析书籍文件失败: %w", err)
+		return BookFile{}, fmt.Errorf("store: scan book file: %w", err)
 	}
 
 	h, err := contenthash.FromBytes(raw)
 	if err != nil {
-		return BookFile{}, fmt.Errorf("store: 书籍文件摘要损坏: %w", err)
+		return BookFile{}, fmt.Errorf("store: corrupt book file hash: %w", err)
 	}
 	f.ContentHash = h
 	f.CreatedAt = time.Unix(created, 0)

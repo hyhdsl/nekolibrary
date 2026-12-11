@@ -10,7 +10,7 @@ import (
 func parsePDF(filePath string) (Parsed, error) {
 	doc, err := pdf.Open(filePath)
 	if err != nil {
-		return Parsed{}, fmt.Errorf("library: 解析 PDF 失败: %w", err)
+		return Parsed{}, fmt.Errorf("library: parse pdf: %w", err)
 	}
 
 	out := Parsed{Format: FormatPDF}

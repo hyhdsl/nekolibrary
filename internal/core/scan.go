@@ -50,10 +50,10 @@ func scanLibrary(ctx context.Context, st *store.Store, opts ScanOptions) (ScanRe
 	root := filepath.Clean(opts.Root)
 	info, err := os.Stat(root)
 	if err != nil {
-		return report, fmt.Errorf("core: 书库根目录不可用: %w", err)
+		return report, fmt.Errorf("core: library root unavailable: %w", err)
 	}
 	if !info.IsDir() {
-		return report, fmt.Errorf("core: 书库根目录不是目录: %s", root)
+		return report, fmt.Errorf("core: library root is not a directory: %s", root)
 	}
 
 	walkErr := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -82,7 +82,7 @@ func scanLibrary(ctx context.Context, st *store.Store, opts ScanOptions) (ScanRe
 		return nil
 	})
 	if walkErr != nil {
-		return report, fmt.Errorf("core: 遍历书库失败: %w", walkErr)
+		return report, fmt.Errorf("core: walk library: %w", walkErr)
 	}
 	return report, nil
 }
@@ -91,12 +91,12 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 	dryRun bool, report *ScanReport) error {
 	info, err := os.Stat(fullPath)
 	if err != nil {
-		return fmt.Errorf("core: 读取文件信息失败: %w", err)
+		return fmt.Errorf("core: stat file: %w", err)
 	}
 
 	rel, err := filepath.Rel(root, fullPath)
 	if err != nil {
-		return fmt.Errorf("core: 计算相对路径失败: %w", err)
+		return fmt.Errorf("core: compute relative path: %w", err)
 	}
 	rel = filepath.ToSlash(rel)
 	size := info.Size()

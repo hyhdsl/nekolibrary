@@ -11,7 +11,7 @@ import (
 )
 
 // ErrSessionNotFound 表示会话不存在或已过期。
-var ErrSessionNotFound = errors.New("store: 会话不存在")
+var ErrSessionNotFound = errors.New("store: session not found")
 
 // Session 是一次登录产生的服务端会话；库里只存令牌的 SHA-256 摘要。
 type Session struct {
@@ -32,10 +32,10 @@ const sessionColumns = "id, user_id, token_hash, user_agent, created_at, expires
 func (s *Store) CreateSession(ctx context.Context, userID uuidv7.UUID, tokenHash [32]byte,
 	userAgent string, ttl time.Duration) (Session, error) {
 	if userID.IsZero() {
-		return Session{}, errors.New("store: 会话必须归属某个用户")
+		return Session{}, errors.New("store: session must belong to a user")
 	}
 	if tokenHash == ([32]byte{}) {
-		return Session{}, errors.New("store: 会话令牌摘要不能为空")
+		return Session{}, errors.New("store: session token hash is required")
 	}
 	if ttl <= 0 {
 		ttl = 30 * 24 * time.Hour
@@ -49,7 +49,7 @@ func (s *Store) CreateSession(ctx context.Context, userID uuidv7.UUID, tokenHash
 		"INSERT INTO sessions (id, user_id, token_hash, user_agent, expires_at) VALUES (?, ?, ?, ?, ?)",
 		id.Bytes(), userID.Bytes(), tokenHash[:], userAgent, expiresAt.Unix())
 	if err != nil {
-		return Session{}, fmt.Errorf("store: 创建会话失败: %w", err)
+		return Session{}, fmt.Errorf("store: create session: %w", err)
 	}
 
 	return Session{
@@ -77,11 +77,11 @@ func (s *Store) GetSessionByTokenHash(ctx context.Context, tokenHash [32]byte) (
 func (s *Store) DeleteSession(ctx context.Context, id uuidv7.UUID) (bool, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", id.Bytes())
 	if err != nil {
-		return false, fmt.Errorf("store: 删除会话失败: %w", err)
+		return false, fmt.Errorf("store: delete session: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: 删除会话后无法读取影响行数: %w", err)
+		return false, fmt.Errorf("store: delete session: rows affected unavailable: %w", err)
 	}
 	return n > 0, nil
 }
@@ -90,7 +90,7 @@ func (s *Store) DeleteSession(ctx context.Context, id uuidv7.UUID) (bool, error)
 func (s *Store) DeleteUserSessions(ctx context.Context, userID uuidv7.UUID) (int64, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", userID.Bytes())
 	if err != nil {
-		return 0, fmt.Errorf("store: 清理用户会话失败: %w", err)
+		return 0, fmt.Errorf("store: purge user sessions: %w", err)
 	}
 	return res.RowsAffected()
 }
@@ -100,7 +100,7 @@ func (s *Store) PurgeExpiredSessions(ctx context.Context) (int64, error) {
 	stmt := "DELETE FROM sessions WHERE expires_at < " + s.dialect.NowExpr()
 	res, err := s.db.ExecContext(ctx, stmt)
 	if err != nil {
-		return 0, fmt.Errorf("store: 清理过期会话失败: %w", err)
+		return 0, fmt.Errorf("store: purge expired sessions: %w", err)
 	}
 	return res.RowsAffected()
 }
@@ -117,17 +117,17 @@ func scanSession(row rowScanner) (Session, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Session{}, err
 		}
-		return Session{}, fmt.Errorf("store: 解析会话失败: %w", err)
+		return Session{}, fmt.Errorf("store: scan session: %w", err)
 	}
 
 	if sess.ID, err = uuidv7.FromBytes(rawID); err != nil {
-		return Session{}, fmt.Errorf("store: 会话 id 损坏: %w", err)
+		return Session{}, fmt.Errorf("store: corrupt session id: %w", err)
 	}
 	if sess.UserID, err = uuidv7.FromBytes(rawUser); err != nil {
-		return Session{}, fmt.Errorf("store: 会话用户 id 损坏: %w", err)
+		return Session{}, fmt.Errorf("store: corrupt session user id: %w", err)
 	}
 	if len(rawToken) != 32 {
-		return Session{}, fmt.Errorf("store: 会话令牌摘要长度异常: %d", len(rawToken))
+		return Session{}, fmt.Errorf("store: invalid session token hash length: %d", len(rawToken))
 	}
 	copy(sess.TokenHash[:], rawToken)
 	sess.CreatedAt = time.Unix(created, 0)

@@ -23,14 +23,14 @@ func (c Config) normalized() (Config, error) {
 	case "sqlite", "sqlite3":
 		c.Driver = "sqlite"
 		if strings.TrimSpace(c.Path) == "" {
-			return c, errors.New("store: sqlite 需要配置 Path")
+			return c, errors.New("store: sqlite requires Path")
 		}
 	case "mysql":
 		if strings.TrimSpace(c.DSN) == "" {
-			return c, errors.New("store: mysql 需要配置 DSN")
+			return c, errors.New("store: mysql requires DSN")
 		}
 	default:
-		return c, errors.New("store: 不支持的 Driver " + c.Driver + "（可选 sqlite / mysql）")
+		return c, errors.New("store: unsupported driver " + c.Driver + " (supported: sqlite, mysql)")
 	}
 	return c, nil
 }

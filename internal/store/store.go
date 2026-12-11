@@ -15,7 +15,7 @@ import (
 )
 
 // ErrUnsupportedDialect 表示配置了未实现的数据库方言。
-var ErrUnsupportedDialect = errors.New("store: 不支持的数据库方言")
+var ErrUnsupportedDialect = errors.New("store: unsupported dialect")
 
 // Store 持有连接池与方言。
 type Store struct {
@@ -37,7 +37,7 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 
 	db, err := sql.Open(d.DriverName(), d.DSN())
 	if err != nil {
-		return nil, fmt.Errorf("store: 打开 %s 失败: %w", d.Name(), err)
+		return nil, fmt.Errorf("store: open %s: %w", d.Name(), err)
 	}
 
 	if cfg.MaxOpenConns > 0 {
@@ -50,7 +50,7 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("store: 连接 %s 失败: %w", d.Name(), err)
+		return nil, fmt.Errorf("store: connect %s: %w", d.Name(), err)
 	}
 
 	return &Store{db: db, dialect: d}, nil

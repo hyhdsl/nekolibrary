@@ -68,30 +68,30 @@ type ncxPoint struct {
 func parseEPUB(filePath string) (Parsed, error) {
 	zr, err := zip.OpenReader(filePath)
 	if err != nil {
-		return Parsed{}, fmt.Errorf("library: 打开 EPUB 失败: %w", err)
+		return Parsed{}, fmt.Errorf("library: open epub: %w", err)
 	}
 	defer func() { _ = zr.Close() }()
 
 	containerRaw, err := readZipEntry(&zr.Reader, "META-INF/container.xml")
 	if err != nil {
-		return Parsed{}, fmt.Errorf("library: 缺少 container.xml: %w", err)
+		return Parsed{}, fmt.Errorf("library: missing container.xml: %w", err)
 	}
 	var container containerXML
 	if err := xml.Unmarshal(containerRaw, &container); err != nil {
-		return Parsed{}, fmt.Errorf("library: 解析 container.xml 失败: %w", err)
+		return Parsed{}, fmt.Errorf("library: parse container.xml: %w", err)
 	}
 	if len(container.Rootfiles) == 0 {
-		return Parsed{}, fmt.Errorf("library: container.xml 没有 rootfile")
+		return Parsed{}, fmt.Errorf("library: container.xml has no rootfile")
 	}
 
 	opfPath := strings.TrimPrefix(container.Rootfiles[0].FullPath, "/")
 	opfRaw, err := readZipEntry(&zr.Reader, opfPath)
 	if err != nil {
-		return Parsed{}, fmt.Errorf("library: 读取 OPF %s 失败: %w", opfPath, err)
+		return Parsed{}, fmt.Errorf("library: read opf %s: %w", opfPath, err)
 	}
 	var pkg opfPackage
 	if err := xml.Unmarshal(opfRaw, &pkg); err != nil {
-		return Parsed{}, fmt.Errorf("library: 解析 OPF 失败: %w", err)
+		return Parsed{}, fmt.Errorf("library: parse opf: %w", err)
 	}
 
 	baseDir := path.Dir(opfPath)
@@ -137,7 +137,7 @@ func parseEPUB(filePath string) (Parsed, error) {
 		if entries, err := parseNav(&zr.Reader, resolveHref(baseDir, navHref)); err == nil {
 			toc = entries
 		} else {
-			out.Warnings = append(out.Warnings, "解析 nav 目录失败: "+err.Error())
+			out.Warnings = append(out.Warnings, "parse nav toc: "+err.Error())
 		}
 	}
 	if len(toc) == 0 {
@@ -159,7 +159,7 @@ func parseEPUB(filePath string) (Parsed, error) {
 			if entries, err := parseNCX(&zr.Reader, resolveHref(baseDir, ncxHref)); err == nil {
 				toc = entries
 			} else {
-				out.Warnings = append(out.Warnings, "解析 NCX 目录失败: "+err.Error())
+				out.Warnings = append(out.Warnings, "parse NCX toc: "+err.Error())
 			}
 		}
 	}
@@ -167,7 +167,7 @@ func parseEPUB(filePath string) (Parsed, error) {
 	for ordinal, ref := range pkg.Spine.Refs {
 		item, ok := items[ref.IDRef]
 		if !ok {
-			out.Warnings = append(out.Warnings, "spine 引用了不存在的 id: "+ref.IDRef)
+			out.Warnings = append(out.Warnings, "spine references unknown id: "+ref.IDRef)
 			continue
 		}
 		href := resolveHref(baseDir, item.Href)
@@ -185,7 +185,7 @@ func parseEPUB(filePath string) (Parsed, error) {
 	}
 
 	if len(out.Chapters) == 0 {
-		return Parsed{}, fmt.Errorf("library: EPUB 的 spine 为空")
+		return Parsed{}, fmt.Errorf("library: epub spine is empty")
 	}
 	return out, nil
 }

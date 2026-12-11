@@ -24,7 +24,7 @@ type migration struct {
 // 迁移文件按方言分目录：migrations/sqlite 与 migrations/mysql，两侧版本号必须一致。
 func (s *Store) Migrate(ctx context.Context) (int, error) {
 	if _, err := s.db.ExecContext(ctx, s.dialect.SchemaMigrationsDDL()); err != nil {
-		return 0, fmt.Errorf("store: 创建 schema_migrations 失败: %w", err)
+		return 0, fmt.Errorf("store: create schema_migrations: %w", err)
 	}
 
 	done, err := s.appliedVersions(ctx)
@@ -44,7 +44,7 @@ func (s *Store) Migrate(ctx context.Context) (int, error) {
 		}
 		body, readErr := migrationsFS.ReadFile(m.path)
 		if readErr != nil {
-			return count, fmt.Errorf("store: 读取迁移 %s 失败: %w", m.path, readErr)
+			return count, fmt.Errorf("store: read migration %s: %w", m.path, readErr)
 		}
 		if applyErr := s.applyMigration(ctx, m, string(body)); applyErr != nil {
 			return count, applyErr
@@ -57,12 +57,12 @@ func (s *Store) Migrate(ctx context.Context) (int, error) {
 // SchemaVersion 返回已应用的最大版本号，未迁移过则为 0。
 func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
 	if _, err := s.db.ExecContext(ctx, s.dialect.SchemaMigrationsDDL()); err != nil {
-		return 0, fmt.Errorf("store: 创建 schema_migrations 失败: %w", err)
+		return 0, fmt.Errorf("store: create schema_migrations: %w", err)
 	}
 	var v int
 	err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&v)
 	if err != nil {
-		return 0, fmt.Errorf("store: 读取 schema 版本失败: %w", err)
+		return 0, fmt.Errorf("store: read schema version: %w", err)
 	}
 	return v, nil
 }
@@ -70,7 +70,7 @@ func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
 func (s *Store) appliedVersions(ctx context.Context) (map[int]bool, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT version FROM schema_migrations")
 	if err != nil {
-		return nil, fmt.Errorf("store: 读取迁移记录失败: %w", err)
+		return nil, fmt.Errorf("store: read migration records: %w", err)
 	}
 	defer rows.Close()
 
@@ -78,7 +78,7 @@ func (s *Store) appliedVersions(ctx context.Context) (map[int]bool, error) {
 	for rows.Next() {
 		var v int
 		if err := rows.Scan(&v); err != nil {
-			return nil, fmt.Errorf("store: 解析迁移记录失败: %w", err)
+			return nil, fmt.Errorf("store: parse migration record: %w", err)
 		}
 		done[v] = true
 	}
@@ -89,11 +89,11 @@ func (s *Store) appliedVersions(ctx context.Context) (map[int]bool, error) {
 // MySQL 的 DDL 会隐式提交，事务无意义，因此直接顺序执行。
 func (s *Store) applyMigration(ctx context.Context, m migration, body string) error {
 	if _, err := s.db.ExecContext(ctx, body); err != nil {
-		return fmt.Errorf("store: 执行迁移 %s 失败: %w", m.name, err)
+		return fmt.Errorf("store: run migration %s: %w", m.name, err)
 	}
 	stmt := "INSERT INTO schema_migrations (version) VALUES (" + s.dialect.Placeholder(1) + ")"
 	if _, err := s.db.ExecContext(ctx, stmt, m.version); err != nil {
-		return fmt.Errorf("store: 记录迁移版本 %d 失败: %w", m.version, err)
+		return fmt.Errorf("store: record migration version %d: %w", m.version, err)
 	}
 	return nil
 }
@@ -103,7 +103,7 @@ func migrationFiles(dialect string) ([]migration, error) {
 	dir := "migrations/" + dialect
 	entries, err := fs.ReadDir(migrationsFS, dir)
 	if err != nil {
-		return nil, fmt.Errorf("store: 读取迁移目录 %s 失败: %w", dir, err)
+		return nil, fmt.Errorf("store: read migrations dir %s: %w", dir, err)
 	}
 
 	out := make([]migration, 0, len(entries))
@@ -129,11 +129,11 @@ func migrationFiles(dialect string) ([]migration, error) {
 func parseVersion(filename string) (int, error) {
 	idx := strings.Index(filename, "_")
 	if idx <= 0 {
-		return 0, fmt.Errorf("store: 迁移文件名需形如 0001_xxx.sql，实际为 %q", filename)
+		return 0, fmt.Errorf("store: migration filename must look like 0001_xxx.sql, got %q", filename)
 	}
 	v, err := strconv.Atoi(filename[:idx])
 	if err != nil || v <= 0 {
-		return 0, fmt.Errorf("store: 迁移文件名版本号无效: %q", filename)
+		return 0, fmt.Errorf("store: invalid migration version: %q", filename)
 	}
 	return v, nil
 }

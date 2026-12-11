@@ -87,11 +87,11 @@ func (u UUID) Bytes() []byte {
 func Parse(s string) (UUID, error) {
 	compact := strings.ReplaceAll(strings.TrimSpace(s), "-", "")
 	if len(compact) != 32 {
-		return UUID{}, fmt.Errorf("uuidv7: 长度不合法: %q", s)
+		return UUID{}, fmt.Errorf("uuidv7: invalid length: %q", s)
 	}
 	raw, err := hex.DecodeString(compact)
 	if err != nil {
-		return UUID{}, fmt.Errorf("uuidv7: 非法十六进制: %w", err)
+		return UUID{}, fmt.Errorf("uuidv7: invalid hex: %w", err)
 	}
 	return FromBytes(raw)
 }
@@ -99,7 +99,7 @@ func Parse(s string) (UUID, error) {
 // FromBytes 从 16 字节构造 UUID。
 func FromBytes(raw []byte) (UUID, error) {
 	if len(raw) != Size {
-		return UUID{}, fmt.Errorf("uuidv7: 需要 %d 字节，实际 %d", Size, len(raw))
+		return UUID{}, fmt.Errorf("uuidv7: want %d bytes, got %d", Size, len(raw))
 	}
 	var u UUID
 	copy(u[:], raw)
@@ -107,4 +107,4 @@ func FromBytes(raw []byte) (UUID, error) {
 }
 
 // ErrInvalid 表示字节串不是合法的 UUIDv7。
-var ErrInvalid = errors.New("uuidv7: 不是合法的 v7 UUID")
+var ErrInvalid = errors.New("uuidv7: not a valid v7 uuid")

@@ -12,7 +12,7 @@ import (
 )
 
 // ErrUserSettingNotFound 表示个人设置项不存在。
-var ErrUserSettingNotFound = errors.New("store: 个人设置项不存在")
+var ErrUserSettingNotFound = errors.New("store: user setting not found")
 
 // UserSetting 是某个用户的个人偏好，与全局 settings 分开。
 type UserSetting struct {
@@ -25,15 +25,15 @@ type UserSetting struct {
 // SetUserSetting 写入或覆盖某个用户的设置项。
 func (s *Store) SetUserSetting(ctx context.Context, userID uuidv7.UUID, name, value string) error {
 	if userID.IsZero() {
-		return errors.New("store: 个人设置必须归属用户")
+		return errors.New("store: user setting must belong to a user")
 	}
 	if strings.TrimSpace(name) == "" {
-		return errors.New("store: 设置项名称不能为空")
+		return errors.New("store: setting name is required")
 	}
 
 	_, err := s.db.ExecContext(ctx, s.dialect.UserSettingUpsertSQL(), userID.Bytes(), name, value)
 	if err != nil {
-		return fmt.Errorf("store: 写入个人设置 %q 失败: %w", name, err)
+		return fmt.Errorf("store: write user setting %q: %w", name, err)
 	}
 	return nil
 }
@@ -54,12 +54,12 @@ func (s *Store) GetUserSetting(ctx context.Context, userID uuidv7.UUID, name str
 		return UserSetting{}, fmt.Errorf("%w: %s", ErrUserSettingNotFound, name)
 	}
 	if err != nil {
-		return UserSetting{}, fmt.Errorf("store: 读取个人设置 %q 失败: %w", name, err)
+		return UserSetting{}, fmt.Errorf("store: read user setting %q: %w", name, err)
 	}
 
 	out.UserID, err = uuidv7.FromBytes(rawUID)
 	if err != nil {
-		return UserSetting{}, fmt.Errorf("store: 个人设置用户 id 损坏: %w", err)
+		return UserSetting{}, fmt.Errorf("store: corrupt user setting user id: %w", err)
 	}
 	out.UpdatedAt = time.Unix(updated, 0)
 	return out, nil
@@ -70,7 +70,7 @@ func (s *Store) ListUserSettings(ctx context.Context, userID uuidv7.UUID) ([]Use
 	rows, err := s.db.QueryContext(ctx,
 		"SELECT user_id, name, value, updated_at FROM user_settings WHERE user_id = ? ORDER BY name", userID.Bytes())
 	if err != nil {
-		return nil, fmt.Errorf("store: 列出个人设置失败: %w", err)
+		return nil, fmt.Errorf("store: list user settings: %w", err)
 	}
 	defer rows.Close()
 
@@ -82,11 +82,11 @@ func (s *Store) ListUserSettings(ctx context.Context, userID uuidv7.UUID) ([]Use
 			updated int64
 		)
 		if err := rows.Scan(&rawUID, &item.Name, &item.Value, &updated); err != nil {
-			return nil, fmt.Errorf("store: 解析个人设置失败: %w", err)
+			return nil, fmt.Errorf("store: scan user setting: %w", err)
 		}
 		item.UserID, err = uuidv7.FromBytes(rawUID)
 		if err != nil {
-			return nil, fmt.Errorf("store: 个人设置用户 id 损坏: %w", err)
+			return nil, fmt.Errorf("store: corrupt user setting user id: %w", err)
 		}
 		item.UpdatedAt = time.Unix(updated, 0)
 		out = append(out, item)
@@ -99,11 +99,11 @@ func (s *Store) DeleteUserSetting(ctx context.Context, userID uuidv7.UUID, name 
 	res, err := s.db.ExecContext(ctx,
 		"DELETE FROM user_settings WHERE user_id = ? AND name = ?", userID.Bytes(), name)
 	if err != nil {
-		return false, fmt.Errorf("store: 删除个人设置 %q 失败: %w", name, err)
+		return false, fmt.Errorf("store: delete user setting %q: %w", name, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, fmt.Errorf("store: 删除个人设置后无法读取影响行数: %w", err)
+		return false, fmt.Errorf("store: delete user setting: rows affected unavailable: %w", err)
 	}
 	return n > 0, nil
 }

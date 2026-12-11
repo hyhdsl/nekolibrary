@@ -17,7 +17,7 @@ const txtFallbackChunk = 100 * 1024
 func parseTXT(filePath string) (Parsed, error) {
 	raw, err := os.ReadFile(filePath)
 	if err != nil {
-		return Parsed{}, fmt.Errorf("library: 读取 TXT 失败: %w", err)
+		return Parsed{}, fmt.Errorf("library: read txt: %w", err)
 	}
 
 	text, err := decodeText(raw)
@@ -30,7 +30,7 @@ func parseTXT(filePath string) (Parsed, error) {
 	out := Parsed{Format: FormatTXT}
 	out.Chapters = splitTXT(text)
 	if len(out.Chapters) == 0 {
-		return Parsed{}, fmt.Errorf("library: TXT 内容为空")
+		return Parsed{}, fmt.Errorf("library: txt is empty")
 	}
 	return out, nil
 }
@@ -43,7 +43,7 @@ func decodeText(raw []byte) (string, error) {
 
 	decoded, err := simplifiedchinese.GB18030.NewDecoder().String(string(raw))
 	if err != nil {
-		return "", fmt.Errorf("library: TXT 既不是 UTF-8 也无法按 GB18030 解码: %w", err)
+		return "", fmt.Errorf("library: txt is neither utf-8 nor gb18030: %w", err)
 	}
 	return decoded, nil
 }

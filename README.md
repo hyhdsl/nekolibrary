@@ -130,6 +130,8 @@ nekolibrary> lang en
 
 优先级：--lang > NEKOLIBRARY_LANG > LC_ALL > LANG > zh-CN。缺 key 时回退中文，再回退 key 本身。
 
+源码里不写中文硬编码：内部错误与日志一律英文，界面文案只存在于 internal/i18n 的中文目录；internal/boundary 的字面量测试会拦住违规（CJK 标题识别等数据 token 有白名单）。
+
 ## helper 内部服务
 
 Web 面板只与 helper 通信，helper 再调用 core。

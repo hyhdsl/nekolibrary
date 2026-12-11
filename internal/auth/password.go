@@ -36,7 +36,7 @@ func DefaultParams() Params {
 }
 
 // ErrMalformedHash 表示待校验的哈希串格式不对。
-var ErrMalformedHash = errors.New("auth: 密码哈希格式不正确")
+var ErrMalformedHash = errors.New("auth: malformed password hash")
 
 // HashPassword 用 Argon2id 生成 PHC 格式哈希串。
 func HashPassword(password string) (string, error) {
@@ -46,12 +46,12 @@ func HashPassword(password string) (string, error) {
 // HashPasswordWith 使用指定参数生成哈希串。
 func HashPasswordWith(password string, p Params) (string, error) {
 	if password == "" {
-		return "", errors.New("auth: 密码不能为空")
+		return "", errors.New("auth: password is required")
 	}
 
 	salt := make([]byte, p.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
-		return "", fmt.Errorf("auth: 生成盐失败: %w", err)
+		return "", fmt.Errorf("auth: generate salt: %w", err)
 	}
 
 	key := argon2.IDKey([]byte(password), salt, p.Iterations, p.Memory, p.Parallelism, p.KeyLength)
@@ -108,7 +108,7 @@ func decodeHash(encoded string) (Params, []byte, []byte, error) {
 func NewSessionToken() (string, [32]byte, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return "", [32]byte{}, fmt.Errorf("auth: 生成会话令牌失败: %w", err)
+		return "", [32]byte{}, fmt.Errorf("auth: generate session token: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	return token, HashToken(token), nil
