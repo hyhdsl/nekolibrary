@@ -1,0 +1,27 @@
+{{define "content"}}
+<div class="admin-shell">
+{{template "adminnav" .}}
+<main class="admin-main">
+  <h1>{{t "web.admin.nav.overview"}}</h1>
+  <div class="admin-cards">
+    <div class="card"><span class="muted">{{t "web.admin.stat.books"}}</span><strong>{{.Stats.Books}}</strong></div>
+    <div class="card"><span class="muted">{{t "web.admin.stat.users"}}</span><strong>{{.Stats.Users}}</strong></div>
+    <div class="card"><span class="muted">{{t "web.admin.stat.chapters"}}</span><strong>{{.Stats.Chapters}}</strong></div>
+    <div class="card"><span class="muted">{{t "web.admin.stat.files"}}</span><strong>{{.Stats.Files}}</strong></div>
+    <div class="card"><span class="muted">{{t "web.admin.stat.covers"}}</span><strong>{{.Stats.WithCover}}</strong></div>
+    <div class="card"><span class="muted">{{t "web.admin.stat.bytes"}}</span><strong>{{.TotalBytes}}</strong></div>
+  </div>
+  <h2>{{t "web.admin.stat.formats"}}</h2>
+  <p class="muted">{{range $format, $count := .Stats.Formats}}{{$format}} × {{$count}}　{{end}}</p>
+  <h2>{{t "web.admin.nav.books"}}</h2>
+  {{if .Books}}
+  <table class="admin-table">
+    <thead><tr><th>{{t "web.admin.books.col.title"}}</th><th>{{t "web.admin.books.col.format"}}</th><th>{{t "web.admin.books.col.chapters"}}</th><th>{{t "web.admin.books.col.size"}}</th></tr></thead>
+    <tbody>
+      {{range .Books}}<tr><td><a href="/books/{{.ID}}">{{.Title}}</a></td><td>{{range .Formats}}{{.}} {{end}}</td><td>{{.Chapters}}</td><td>{{.Description}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted">{{t "web.admin.empty"}}</p>{{end}}
+</main>
+</div>
+{{end}}

@@ -30,12 +30,16 @@ func (s *Service) DeleteBook(ctx context.Context, actor Actor, bookID int64) err
 	if err := requireAdmin(actor); err != nil {
 		return err
 	}
+	book, getErr := s.store.GetBook(ctx, bookID)
 	ok, err := s.store.DeleteBook(ctx, bookID)
 	if err != nil {
 		return err
 	}
 	if !ok {
 		return fmt.Errorf("%w: %d", ErrBookNotFound, bookID)
+	}
+	if getErr == nil && book.CoverPath != "" {
+		_ = os.Remove(filepath.Join(s.dataDir, filepath.FromSlash(book.CoverPath)))
 	}
 	return nil
 }

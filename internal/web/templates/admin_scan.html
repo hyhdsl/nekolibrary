@@ -1,0 +1,27 @@
+{{define "content"}}
+<div class="admin-shell">
+{{template "adminnav" .}}
+<main class="admin-main">
+  <h1>{{t "web.admin.nav.scan"}}</h1>
+  <form method="post" action="/admin/scan" class="admin-form">
+    <label>{{t "web.admin.scan.root"}}
+      <input type="text" name="root" value="{{.Root}}" placeholder="{{.Root}}">
+    </label>
+    <label class="checkbox"><input type="checkbox" name="dryRun"> {{t "web.admin.scan.dryrun"}}</label>
+    <button class="btn" type="submit">{{t "web.admin.scan.start"}}</button>
+  </form>
+  {{if .Done}}
+  <div class="admin-result">
+    <h2>{{t "web.admin.scan.result"}}</h2>
+    <ul>
+      <li>{{t "web.admin.scan.scanned"}}: {{.Res.Scanned}}</li>
+      <li>{{t "web.admin.scan.imported"}}: {{.Res.Imported}}</li>
+      <li>{{t "web.admin.scan.updated"}}: {{.Res.Updated}}</li>
+      <li>{{t "web.admin.scan.skipped"}}: {{.Res.SkippedUnchanged}}</li>
+      <li>{{t "web.admin.scan.failed"}}: {{.Res.Failed}}</li>
+    </ul>
+  </div>
+  {{end}}
+</main>
+</div>
+{{end}}

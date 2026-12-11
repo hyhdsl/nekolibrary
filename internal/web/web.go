@@ -49,7 +49,7 @@ type Server struct {
 	assetVer   string
 }
 
-var pageFiles = []string{"login", "books", "book", "reader", "reader_epub", "reader_pdf", "me", "continue", "admin", "error"}
+var pageFiles = []string{"login", "books", "book", "reader", "reader_epub", "reader_pdf", "me", "continue", "admin_overview", "admin_scan", "admin_books", "admin_users", "error"}
 
 // New 构造 Web 服务。
 func New(cfg Config) *Server {
@@ -98,6 +98,7 @@ func (s *Server) loadTemplates() {
 			pattern := []string{
 				"templates/base.html",
 				"templates/shell.html",
+				"templates/admin_nav.html",
 				"templates/" + page + ".html",
 			}
 			t := template.Must(template.New("base").Funcs(funcs).ParseFS(assets, pattern...))
@@ -122,7 +123,17 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /progress", s.handleProgress)
 	s.mux.HandleFunc("GET /me", s.handleMe)
 	s.mux.HandleFunc("GET /continue", s.handleContinuePage)
-	s.mux.HandleFunc("GET /admin", s.handleAdmin)
+	s.mux.HandleFunc("GET /admin", s.handleAdminOverview)
+	s.mux.HandleFunc("GET /admin/scan", s.handleAdminScanPage)
+	s.mux.HandleFunc("POST /admin/scan", s.handleAdminScanSubmit)
+	s.mux.HandleFunc("GET /admin/books", s.handleAdminBooksPage)
+	s.mux.HandleFunc("POST /admin/books/{id}", s.handleAdminBookSave)
+	s.mux.HandleFunc("POST /admin/books/{id}/delete", s.handleAdminBookDelete)
+	s.mux.HandleFunc("POST /admin/books/{id}/cover", s.handleAdminBookCover)
+	s.mux.HandleFunc("GET /admin/users", s.handleAdminUsersPage)
+	s.mux.HandleFunc("POST /admin/users/{username}/role", s.handleAdminUserRole)
+	s.mux.HandleFunc("POST /admin/users/{username}/active", s.handleAdminUserActive)
+	s.mux.HandleFunc("POST /admin/users/{username}/password", s.handleAdminUserPassword)
 	s.mux.HandleFunc("GET /covers/{id}", s.handleCover)
 	s.mux.HandleFunc("GET /books/{id}/file", s.handleBookFile)
 	s.mux.HandleFunc("PUT /covers/{id}", s.handlePDFCover)

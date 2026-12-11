@@ -1,0 +1,49 @@
+{{define "content"}}
+<div class="admin-shell">
+{{template "adminnav" .}}
+<main class="admin-main">
+  <h1>{{t "web.admin.nav.users"}}</h1>
+  <table class="admin-table">
+    <thead><tr>
+      <th>{{t "web.admin.users.col.username"}}</th>
+      <th>{{t "web.admin.users.col.role"}}</th>
+      <th>{{t "web.admin.users.col.status"}}</th>
+      <th>{{t "web.admin.users.col.actions"}}</th>
+    </tr></thead>
+    <tbody>
+    {{range .Users}}
+      <tr>
+        <td>{{.Username}}</td>
+        <td>
+          <form method="post" action="/admin/users/{{.Username}}/role" class="inline">
+            <select name="role" onchange="this.form.submit()">
+              <option value="user"{{if eq .Role "user"}} selected{{end}}>{{t "web.admin.users.role.user"}}</option>
+              <option value="admin"{{if eq .Role "admin"}} selected{{end}}>{{t "web.admin.users.role.admin"}}</option>
+            </select>
+          </form>
+        </td>
+        <td>{{if .Active}}{{t "web.admin.users.enabled"}}{{else}}{{t "web.admin.users.disabled"}}{{end}}</td>
+        <td class="admin-actions">
+          {{if .Active}}
+          <form method="post" action="/admin/users/{{.Username}}/active" data-confirm="{{t "web.admin.users.disableConfirm"}}">
+            <input type="hidden" name="active" value="0">
+            <button class="btn small danger" type="submit">{{t "web.admin.users.disable"}}</button>
+          </form>
+          {{else}}
+          <form method="post" action="/admin/users/{{.Username}}/active">
+            <input type="hidden" name="active" value="1">
+            <button class="btn small" type="submit">{{t "web.admin.users.enable"}}</button>
+          </form>
+          {{end}}
+          <form method="post" action="/admin/users/{{.Username}}/password" class="admin-form compact">
+            <input type="password" name="password" minlength="8" placeholder="{{t "web.admin.users.newPassword"}}" required>
+            <button class="btn small" type="submit">{{t "web.admin.users.reset"}}</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</main>
+</div>
+{{end}}

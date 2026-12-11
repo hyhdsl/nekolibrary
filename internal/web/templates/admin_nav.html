@@ -1,0 +1,37 @@
+{{define "adminnav"}}
+<aside class="admin-nav">
+  <div class="admin-brand">{{t "web.admin.title"}}</div>
+  <a class="nav{{if eq .Tab "overview"}} active{{end}}" href="/admin">{{t "web.admin.nav.overview"}}</a>
+  <a class="nav{{if eq .Tab "scan"}} active{{end}}" href="/admin/scan">{{t "web.admin.nav.scan"}}</a>
+  <a class="nav{{if eq .Tab "books"}} active{{end}}" href="/admin/books">{{t "web.admin.nav.books"}}</a>
+  <a class="nav{{if eq .Tab "users"}} active{{end}}" href="/admin/users">{{t "web.admin.nav.users"}}</a>
+  <div class="admin-nav-foot"><a class="nav" href="/">{{t "web.admin.back"}}</a></div>
+</aside>
+<dialog id="confirm-dialog" class="modal">
+  <p id="confirm-text"></p>
+  <div class="modal-actions">
+    <button type="button" class="text-btn" id="confirm-cancel">{{t "web.admin.cancel"}}</button>
+    <button type="button" class="btn" id="confirm-ok">{{t "web.admin.confirm"}}</button>
+  </div>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("confirm-dialog");
+  var pending = null;
+  document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      if (form.dataset.confirmed === "1") return;
+      event.preventDefault();
+      pending = form;
+      document.getElementById("confirm-text").textContent = form.dataset.confirm;
+      dialog.showModal();
+    });
+  });
+  document.getElementById("confirm-cancel").addEventListener("click", function () { dialog.close(); });
+  document.getElementById("confirm-ok").addEventListener("click", function () {
+    dialog.close();
+    if (pending) { pending.dataset.confirmed = "1"; pending.submit(); }
+  });
+})();
+</script>
+{{end}}

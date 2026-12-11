@@ -1,0 +1,50 @@
+{{define "content"}}
+<div class="admin-shell">
+{{template "adminnav" .}}
+<main class="admin-main">
+  <h1>{{t "web.admin.nav.books"}}</h1>
+  {{if .Books}}
+  <table class="admin-table">
+    <thead><tr>
+      <th>{{t "web.admin.books.col.title"}}</th>
+      <th>{{t "web.admin.books.col.author"}}</th>
+      <th>{{t "web.admin.books.col.format"}}</th>
+      <th>{{t "web.admin.books.col.chapters"}}</th>
+      <th>{{t "web.admin.books.col.size"}}</th>
+      <th>{{t "web.admin.books.col.actions"}}</th>
+    </tr></thead>
+    <tbody>
+    {{range .Books}}
+      <tr>
+        <td><a href="/books/{{.ID}}">{{.Title}}</a></td>
+        <td>{{.Author}}</td>
+        <td>{{range .Formats}}{{.}} {{end}}</td>
+        <td>{{.Chapters}}</td>
+        <td>{{.Description}}</td>
+        <td class="admin-actions">
+          <details>
+            <summary class="text-btn">{{t "web.admin.books.edit"}}</summary>
+            <form method="post" action="/admin/books/{{.ID}}" class="admin-form compact">
+              <label>{{t "web.admin.books.col.title"}}<input type="text" name="title" value="{{.Title}}"></label>
+              <label>{{t "web.admin.books.col.author"}}<input type="text" name="author" value="{{.Author}}"></label>
+              <label>{{t "web.admin.books.col.language"}}<input type="text" name="language" value="{{.Language}}"></label>
+              <label>{{t "web.admin.books.col.description"}}<input type="text" name="description" value="{{.Description}}"></label>
+              <button class="btn small" type="submit">{{t "web.admin.books.save"}}</button>
+            </form>
+            <form method="post" action="/admin/books/{{.ID}}/cover" enctype="multipart/form-data" class="admin-form compact">
+              <label>{{t "web.admin.books.cover"}}<input type="file" name="cover" accept="image/*"></label>
+              <button class="btn small" type="submit">{{t "web.admin.books.upload"}}</button>
+            </form>
+            <form method="post" action="/admin/books/{{.ID}}/delete" data-confirm="{{t "web.admin.books.deleteConfirm"}}">
+              <button class="btn small danger" type="submit">{{t "web.admin.books.delete"}}</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="muted">{{t "web.admin.empty"}}</p>{{end}}
+</main>
+</div>
+{{end}}

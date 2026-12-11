@@ -786,22 +786,7 @@ func (s *Server) handleContinuePage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleAdmin 是管理后台的占位页；管理员专属。
-func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.requireUser(w, r)
-	if !ok {
-		return
-	}
-	if user.Role != "admin" {
-		s.renderError(w, r, http.StatusForbidden, &APIError{Status: http.StatusForbidden, Code: "forbidden"})
-		return
-	}
-	s.render(w, r, http.StatusOK, "admin", map[string]any{
-		"Title":     s.t(r, i18n.WebAdminTitle),
-		"User":      user,
-		"Immersive": true,
-	})
-}
+
 
 
 // paragraphsOf 把章节正文按行拆成段落；空行丢弃，重复的标题行跳过。
