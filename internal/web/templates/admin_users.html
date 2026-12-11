@@ -33,6 +33,7 @@
 
 <dialog id="user-dialog" class="modal">
   <h2>{{t "web.admin.users.edit"}}</h2>
+  <p id="user-dialog-name" class="muted"></p>
   <form method="post" id="user-form" class="admin-form compact">
     <label>{{t "web.admin.users.col.role"}}
       <select id="uf-role" name="role">
@@ -40,10 +41,10 @@
         <option value="admin">{{t "web.admin.users.role.admin"}}</option>
       </select>
     </label>
-    <label class="checkbox"><input type="checkbox" id="uf-active" name="active" value="1"> {{t "web.admin.users.col.status"}}</label>
+    <label class="checkbox"><input type="checkbox" id="uf-active" name="active" value="1"><span>{{t "web.admin.users.col.status"}}</span></label>
     <label>{{t "web.admin.users.newPassword"}}<input type="password" id="uf-password" name="password" minlength="8"></label>
     <div class="modal-actions">
-      <button type="button" class="text-btn" data-close>{{t "web.admin.cancel"}}</button>
+      <button type="button" class="btn ghost" data-close>{{t "web.admin.cancel"}}</button>
       <button class="btn" type="submit">{{t "web.admin.books.save"}}</button>
     </div>
   </form>
@@ -55,6 +56,7 @@
     btn.addEventListener("click", function () {
       var d = btn.dataset;
       document.getElementById("user-form").action = "/admin/users/" + encodeURIComponent(d.username);
+      document.getElementById("user-dialog-name").textContent = d.username;
       document.getElementById("uf-role").value = d.role;
       document.getElementById("uf-active").checked = d.active === "1";
       document.getElementById("uf-password").value = "";

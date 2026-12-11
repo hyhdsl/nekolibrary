@@ -7,7 +7,7 @@
     <label>{{t "web.admin.scan.root"}}
       <input type="text" name="root" value="{{.Root}}" placeholder="{{.Root}}">
     </label>
-    <label class="checkbox"><input type="checkbox" name="dryRun"> {{t "web.admin.scan.dryrun"}}</label>
+    <label class="checkbox"><input type="checkbox" name="dryRun"><span>{{t "web.admin.scan.dryrun"}}</span></label>
     <button class="btn" type="submit">{{t "web.admin.scan.start"}}</button>
   </form>
   {{if .Done}}

@@ -6,28 +6,40 @@
   {{if .Books}}
   <table class="admin-table">
     <thead><tr>
+      <th>{{t "web.admin.books.col.cover"}}</th>
+      <th>{{t "web.admin.books.col.id"}}</th>
       <th>{{t "web.admin.books.col.title"}}</th>
       <th>{{t "web.admin.books.col.author"}}</th>
       <th>{{t "web.admin.books.col.format"}}</th>
       <th>{{t "web.admin.books.col.chapters"}}</th>
       <th>{{t "web.admin.books.col.size"}}</th>
+      <th>{{t "web.admin.books.col.description"}}</th>
       <th>{{t "web.admin.books.col.actions"}}</th>
     </tr></thead>
     <tbody>
     {{range .Books}}
       <tr>
-        <td><a href="/books/{{.ID}}">{{.Title}}</a></td>
-        <td>{{.Author}}</td>
+        <td class="cover-cell">{{if .CoverPath}}<img src="/covers/{{.ID}}" alt="" loading="lazy">{{else}}<div class="cover-empty"></div>{{end}}</td>
+        <td class="mono">{{.ID}}</td>
+        <td class="title-cell"><a href="/books/{{.ID}}">{{.Title}}</a></td>
+        <td>{{if .Author}}{{.Author}}{{else}}—{{end}}</td>
         <td>{{range .Formats}}{{.}} {{end}}</td>
         <td>{{.Chapters}}</td>
         <td>{{.Size}}</td>
+        <td class="desc-cell"><div class="clamp">{{if .Description}}{{.Description}}{{else}}—{{end}}</div></td>
         <td class="admin-actions">
-          <button type="button" class="btn small" data-book-edit
-            data-id="{{.ID}}" data-title="{{.Title}}" data-author="{{.Author}}"
-            data-language="{{.Language}}" data-description="{{.Description}}">{{t "web.admin.books.edit"}}</button>
-          <form method="post" action="/admin/books/{{.ID}}/delete" data-confirm="{{t "web.admin.books.deleteConfirm"}}">
-            <button class="btn small danger" type="submit">{{t "web.admin.books.delete"}}</button>
-          </form>
+          <div class="menu">
+            <button type="button" class="btn ghost small" data-menu-toggle>{{t "web.admin.books.actions"}} ⋮</button>
+            <div class="menu-pop">
+              <button type="button" data-book-edit
+                data-id="{{.ID}}" data-title="{{.Title}}" data-author="{{.Author}}"
+                data-language="{{.Language}}" data-description="{{.Description}}">{{t "web.admin.books.edit"}}</button>
+              <button type="button" data-cover-for="{{.ID}}">{{t "web.admin.books.changeCover"}}</button>
+              <form method="post" action="/admin/books/{{.ID}}/delete" data-confirm="{{t "web.admin.books.deleteConfirm"}}">
+                <button class="danger-text" type="submit">{{t "web.admin.books.delete"}}</button>
+              </form>
+            </div>
+          </div>
         </td>
       </tr>
     {{end}}
@@ -45,34 +57,55 @@
     <label>{{t "web.admin.books.col.language"}}<input type="text" id="bf-language" name="language"></label>
     <label>{{t "web.admin.books.col.description"}}<input type="text" id="bf-description" name="description"></label>
     <div class="modal-actions">
-      <button type="button" class="text-btn" data-close>{{t "web.admin.cancel"}}</button>
+      <button type="button" class="btn ghost" data-close>{{t "web.admin.cancel"}}</button>
       <button class="btn" type="submit">{{t "web.admin.books.save"}}</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="cover-dialog" class="modal">
+  <h2>{{t "web.admin.books.changeCover"}}</h2>
   <form method="post" id="cover-form" enctype="multipart/form-data" class="admin-form compact">
     <label>{{t "web.admin.books.cover"}}<input type="file" name="cover" accept="image/*" required></label>
     <div class="modal-actions">
-      <button class="btn small" type="submit">{{t "web.admin.books.upload"}}</button>
+      <button type="button" class="btn ghost" data-close>{{t "web.admin.cancel"}}</button>
+      <button class="btn" type="submit">{{t "web.admin.books.upload"}}</button>
     </div>
   </form>
 </dialog>
 <script>
 (function () {
-  var dialog = document.getElementById("book-dialog");
+  var dialogs = { book: document.getElementById("book-dialog"), cover: document.getElementById("cover-dialog") };
+  document.querySelectorAll("[data-menu-toggle]").forEach(function (btn) {
+    btn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      var menu = btn.closest(".menu");
+      document.querySelectorAll(".menu.open").forEach(function (m) { if (m !== menu) m.classList.remove("open"); });
+      menu.classList.toggle("open");
+    });
+  });
+  document.addEventListener("click", function () {
+    document.querySelectorAll(".menu.open").forEach(function (m) { m.classList.remove("open"); });
+  });
   document.querySelectorAll("[data-book-edit]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var d = btn.dataset;
       document.getElementById("book-form").action = "/admin/books/" + d.id;
-      document.getElementById("cover-form").action = "/admin/books/" + d.id + "/cover";
       document.getElementById("bf-title").value = d.title || "";
       document.getElementById("bf-author").value = d.author || "";
       document.getElementById("bf-language").value = d.language || "";
       document.getElementById("bf-description").value = d.description || "";
-      dialog.showModal();
+      dialogs.book.showModal();
+    });
+  });
+  document.querySelectorAll("[data-cover-for]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.getElementById("cover-form").action = "/admin/books/" + btn.dataset.coverFor + "/cover";
+      dialogs.cover.showModal();
     });
   });
   document.querySelectorAll("[data-close]").forEach(function (b) {
-    b.addEventListener("click", function () { dialog.close(); });
+    b.addEventListener("click", function () { b.closest("dialog").close(); });
   });
 })();
 </script>
