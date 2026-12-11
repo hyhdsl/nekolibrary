@@ -13,4 +13,6 @@ regexes = [
   '''nekolibrary_dev_only''',
   '''nekolibrary_root_dev_only''',
   '''change-me''',
+  # i18n 的 key 前缀常量被 generic-api-key 规则误报，不是凭据
+  '''i18n\.ErrKeyPrefix''',
 ]
