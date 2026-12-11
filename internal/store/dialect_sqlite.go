@@ -1,0 +1,33 @@
+package store
+
+import "path/filepath"
+
+type sqliteDialect struct {
+	path string
+}
+
+func (d sqliteDialect) Name() string { return "sqlite" }
+
+func (d sqliteDialect) DriverName() string { return "sqlite" }
+
+// DSN 使用 modernc.org/sqlite 的 _pragma 参数：WAL 提升并发读，busy_timeout 抗写锁。
+func (d sqliteDialect) DSN() string {
+	p := filepath.ToSlash(d.path)
+	return "file:" + p +
+		"?_pragma=busy_timeout(5000)" +
+		"&_pragma=journal_mode(WAL)" +
+		"&_pragma=foreign_keys(1)"
+}
+
+func (d sqliteDialect) Placeholder(n int) string { return "?" }
+
+func (d sqliteDialect) SettingUpsertSQL() string {
+	return "INSERT INTO settings (name, value, updated_at) VALUES (?, ?, unixepoch()) " +
+		"ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+}
+
+func (d sqliteDialect) SchemaMigrationsDDL() string {
+	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
+		"version INTEGER PRIMARY KEY, " +
+		"applied_at INTEGER NOT NULL DEFAULT (unixepoch()))"
+}

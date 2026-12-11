@@ -1,0 +1,21 @@
+# 本地环境与密钥
+.env
+/var/
+*.db
+*.sqlite
+*.sqlite3
+
+# 构建产物
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# 编辑器与系统
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

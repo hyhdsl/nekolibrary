@@ -1,0 +1,75 @@
+# nekolibrary
+
+在线电子书阅读系统。**轻量优先**：Go 1.26 单二进制、SQLite 单文件为默认后端，MySQL 作为备用；开发与测试全部在 Docker 容器内执行。
+
+License: **AGPL-3.0-only**（见 [LICENSE](LICENSE)）。
+
+## 目录
+
+~~~text
+cmd/nekolibrary/            CLI 入口（version / migrate / db ping / settings）
+internal/config/            环境变量 → 运行配置
+internal/store/             数据库抽象层：方言、迁移、仓储
+  migrations/{sqlite,mysql}/
+internal/version/           构建号
+compose.yml                 dev 容器 + MySQL 8.4
+Dockerfile.dev              开发镜像（只装工具链）
+scripts/dev                 在容器内执行命令的包装器
+~~~
+
+## 快速开始
+
+~~~bash
+cp .env.example .env          # 开发凭据，仅本机使用
+docker compose up -d --build  # 启动 dev + mysql
+scripts/dev go test ./...     # 容器内跑测试
+scripts/dev go run ./cmd/nekolibrary migrate
+scripts/dev go run ./cmd/nekolibrary settings set demo.theme dark
+~~~
+
+默认用 SQLite（DB_PATH=var/nekolibrary.db，该目录不入库）。要切到 MySQL，把 .env 里 DB_DRIVER 改成 mysql 即可，代码无需改动。
+
+## CLI
+
+~~~text
+nekolibrary version                    打印版本
+nekolibrary migrate                    执行数据库迁移（幂等）
+nekolibrary db ping                    检查连通性与 schema 版本
+nekolibrary settings list              列出设置项
+nekolibrary settings get <name>
+nekolibrary settings set <name> <value>
+nekolibrary settings del <name>
+~~~
+
+## 常用命令
+
+~~~bash
+scripts/dev go build ./...        # 编译
+scripts/dev go vet ./...          # 静态检查
+scripts/dev go test ./...         # 测试（SQLite 全量跑，MySQL 用例默认跳过）
+scripts/dev bash                  # 进容器拿 shell
+docker compose ps                 # 容器状态
+docker compose down               # 停止（保留数据卷）
+docker compose down -v            # 停止并清空数据卷
+~~~
+
+MySQL 集成测试（需要容器内 mysql）：
+
+~~~bash
+docker compose run --rm -T \
+  -e NEKOLIBRARY_TEST_MYSQL_DSN='nekolibrary:nekolibrary_dev_only@tcp(mysql:3306)/nekolibrary?parseTime=true&multiStatements=true&charset=utf8mb4&loc=Local' \
+  dev go test ./internal/store -run TestMySQLSettings -v
+~~~
+
+## 约定
+
+- 源码通过 bind mount 挂进容器，镜像只提供工具链；改代码不需要重建镜像。
+- CGO 关闭，SQLite 用 modernc.org/sqlite 纯 Go 实现。
+- 数据库差异只收敛在 Dialect（连接串、占位符、upsert、迁移表 DDL），业务 SQL 一份。
+- 迁移 SQL 按方言分目录，版本号两侧必须一致（有测试强制）。
+- .env 与 var/ 不入版本库。
+
+## 网络（本机实测）
+
+- Docker 走 daemon 镜像站（~/.docker/daemon.json，docker.m.daocloud.io 置首）。
+- 容器内 GOPROXY=https://goproxy.cn,direct（建在 Dockerfile.dev 里），proxy.golang.org 本机不可达。

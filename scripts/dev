@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# 在 dev 容器里执行任意命令，例如：
+#   scripts/dev go build ./...
+#   scripts/dev go test ./...
+#   scripts/dev go vet ./...
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ -t 0 ]; then
+  exec docker compose run --rm dev "$@"
+else
+  exec docker compose run --rm -T dev "$@"
+fi

@@ -1,0 +1,22 @@
+# 开发用镜像：只承载工具链，源码通过 bind mount 挂进来
+FROM golang:1.26-bookworm
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      curl \
+      git \
+      make \
+      tzdata \
+      default-mysql-client \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV TZ=Asia/Shanghai \
+    LANG=C.UTF-8 \
+    CGO_ENABLED=0 \
+    GOTOOLCHAIN=local \
+    GOPROXY=https://goproxy.cn,direct \
+    GOSUMDB=sum.golang.google.cn
+
+WORKDIR /workspace

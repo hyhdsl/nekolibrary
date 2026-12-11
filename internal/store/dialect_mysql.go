@@ -1,0 +1,25 @@
+package store
+
+type mysqlDialect struct {
+	dsn string
+}
+
+func (d mysqlDialect) Name() string { return "mysql" }
+
+func (d mysqlDialect) DriverName() string { return "mysql" }
+
+func (d mysqlDialect) DSN() string { return d.dsn }
+
+func (d mysqlDialect) Placeholder(n int) string { return "?" }
+
+func (d mysqlDialect) SettingUpsertSQL() string {
+	return "INSERT INTO settings (name, value, updated_at) VALUES (?, ?, UNIX_TIMESTAMP()) AS new " +
+		"ON DUPLICATE KEY UPDATE value = new.value, updated_at = new.updated_at"
+}
+
+func (d mysqlDialect) SchemaMigrationsDDL() string {
+	return "CREATE TABLE IF NOT EXISTS schema_migrations (" +
+		"version INT NOT NULL PRIMARY KEY, " +
+		"applied_at BIGINT NOT NULL DEFAULT (UNIX_TIMESTAMP())) " +
+		"ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+}

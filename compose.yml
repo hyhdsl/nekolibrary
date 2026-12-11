@@ -1,0 +1,52 @@
+name: nekolibrary
+
+services:
+  # 所有 Go 命令都在这个容器里跑：scripts/dev go test ./...
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: nekolibrary-dev:go1.26
+    working_dir: /workspace
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+      CGO_ENABLED: "0"
+    volumes:
+      - .:/workspace
+      - go-mod-cache:/go/pkg/mod
+      - go-build-cache:/root/.cache/go-build
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # 保持容器常驻，便于 exec 进去；一次性命令用 docker compose run --rm
+    command: ["sleep", "infinity"]
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --skip-name-resolve
+    ports:
+      # 只监听宿主机回环，方便用本机客户端临时连库
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+volumes:
+  go-mod-cache:
+  go-build-cache:
+  mysql-data:

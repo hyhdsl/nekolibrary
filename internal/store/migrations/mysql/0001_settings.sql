@@ -1,0 +1,6 @@
+-- 0001: 基础键值配置表
+CREATE TABLE settings (
+    name       VARCHAR(191) NOT NULL PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at BIGINT NOT NULL DEFAULT (UNIX_TIMESTAMP())
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
