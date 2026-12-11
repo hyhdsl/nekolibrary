@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"embed"
+	"encoding/json"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -81,6 +82,13 @@ func (s *Server) loadTemplates() {
 		for _, page := range pageFiles {
 			funcs := template.FuncMap{
 				"t": func(key string, args ...any) string { return i18n.T(lang, key, args...) },
+				"json": func(v any) string {
+					raw, err := json.Marshal(v)
+					if err != nil {
+						return "{}"
+					}
+					return string(raw)
+				},
 			}
 			pattern := []string{
 				"templates/base.html",

@@ -30,10 +30,22 @@ const chapterColumns = "id, book_id, ordinal, title, href, depth, char_count, cr
 
 // ReplaceChapters 用给定列表整体替换一本书的章节，返回写入条数。
 //
-// 导入流程一次写完整本书的目录；事务保证「要么全换、要么不动」。
+// 按 (book_id, ordinal) 做 upsert：同一个序号的章节保留原有 id，
+// 这样扫描不会让阅读进度、书签与外部链接失效。
 func (s *Store) ReplaceChapters(ctx context.Context, bookID int64, chapters []Chapter) (int, error) {
 	if bookID <= 0 {
 		return 0, errors.New("store: chapter must belong to a book")
+	}
+
+	seen := make(map[int]bool, len(chapters))
+	for _, c := range chapters {
+		if c.Ordinal < 0 {
+			return 0, fmt.Errorf("store: chapter ordinal must be >= 0: %d", c.Ordinal)
+		}
+		if seen[c.Ordinal] {
+			return 0, fmt.Errorf("%w: book=%d ordinal=%d", ErrDuplicateChapterOrdinal, bookID, c.Ordinal)
+		}
+		seen[c.Ordinal] = true
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -42,27 +54,59 @@ func (s *Store) ReplaceChapters(ctx context.Context, bookID int64, chapters []Ch
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = ?", bookID); err != nil {
-		return 0, fmt.Errorf("store: delete old chapters: %w", err)
+	existing := make(map[int]int64, len(chapters))
+	rows, err := tx.QueryContext(ctx, "SELECT id, ordinal FROM chapters WHERE book_id = ?", bookID)
+	if err != nil {
+		return 0, fmt.Errorf("store: list existing chapters: %w", err)
 	}
+	for rows.Next() {
+		var (
+			id      int64
+			ordinal int
+		)
+		if err := rows.Scan(&id, &ordinal); err != nil {
+			_ = rows.Close()
+			return 0, fmt.Errorf("store: scan existing chapter: %w", err)
+		}
+		existing[ordinal] = id
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, fmt.Errorf("store: iterate existing chapters: %w", err)
+	}
+	_ = rows.Close()
 
-	stmt, err := tx.PrepareContext(ctx,
+	insert, err := tx.PrepareContext(ctx,
 		"INSERT INTO chapters (book_id, ordinal, title, href, depth, char_count) VALUES (?, ?, ?, ?, ?, ?)")
 	if err != nil {
 		return 0, fmt.Errorf("store: prepare chapter insert: %w", err)
 	}
-	defer func() { _ = stmt.Close() }()
+	defer func() { _ = insert.Close() }()
+
+	update, err := tx.PrepareContext(ctx,
+		"UPDATE chapters SET title = ?, href = ?, depth = ?, char_count = ? WHERE id = ?")
+	if err != nil {
+		return 0, fmt.Errorf("store: prepare chapter update: %w", err)
+	}
+	defer func() { _ = update.Close() }()
 
 	for _, c := range chapters {
-		if c.Ordinal < 0 {
-			return 0, fmt.Errorf("store: chapter ordinal must be >= 0: %d", c.Ordinal)
+		if id, ok := existing[c.Ordinal]; ok {
+			if _, err := update.ExecContext(ctx, c.Title, c.Href, c.Depth, c.CharCount, id); err != nil {
+				return 0, fmt.Errorf("store: update chapter: %w", err)
+			}
+			continue
 		}
-		if _, err := stmt.ExecContext(ctx, bookID, c.Ordinal, c.Title, c.Href, c.Depth, c.CharCount); err != nil {
+		if _, err := insert.ExecContext(ctx, bookID, c.Ordinal, c.Title, c.Href, c.Depth, c.CharCount); err != nil {
 			if isDuplicateKey(err) {
 				return 0, fmt.Errorf("%w: book=%d ordinal=%d", ErrDuplicateChapterOrdinal, bookID, c.Ordinal)
 			}
 			return 0, fmt.Errorf("store: insert chapter: %w", err)
 		}
+	}
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM chapters WHERE book_id = ? AND ordinal >= ?", bookID, len(chapters)); err != nil {
+		return 0, fmt.Errorf("store: delete surplus chapters: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {

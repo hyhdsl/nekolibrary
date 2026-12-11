@@ -369,6 +369,16 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		permille = (idx + 1) * 1000 / total
 	}
 
+	type chapterRef struct {
+		ID      int64 `json:"id"`
+		Ordinal int   `json:"ordinal"`
+	}
+	chapterMap := make(map[string]chapterRef, len(detail.Chapters))
+	for _, c := range detail.Chapters {
+		if c.Href != "" {
+			chapterMap[c.Href] = chapterRef{ID: c.ID, Ordinal: c.Ordinal}
+		}
+	}
 	page := "reader"
 	if engine == "epub" {
 		page = "reader_epub"
@@ -381,9 +391,11 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		"Title": detail.Chapters[idx].Title,
 		"User":  user,
 		"Immersive": true,
-		"Engine":  setting,
-		"Toast":   toast,
-		"NextURL": r.URL.RequestURI(),
+		"Engine":     setting,
+		"Toast":      toast,
+		"NextURL":    r.URL.RequestURI(),
+		"ChapterMap":  chapterMap,
+		"ChapterHref": detail.Chapters[idx].Href,
 		"Book":      map[string]any{"ID": bookID, "Title": detail.Book.Title},
 		"Chapter":   map[string]any{"ID": chapterID, "Title": detail.Chapters[idx].Title},
 		"Text":      content.Text,
@@ -417,6 +429,12 @@ func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.client.SetProgress(r.Context(), s.sessionToken(r), p); err != nil {
 		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+
+	// 阅读页的异步上报不需要跳转。
+	if r.Header.Get("X-Neko-Async") != "" {
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 

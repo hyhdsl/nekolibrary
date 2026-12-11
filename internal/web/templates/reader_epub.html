@@ -17,7 +17,12 @@
     </form>
   </div>
 </header>
-<div id="epub-reader" class="epub-reader" data-manifest="/pub/{{.Book.ID}}/manifest.json"></div>
+<div id="epub-reader" class="epub-reader"
+     data-manifest="/pub/{{.Book.ID}}/manifest.json"
+     data-chapters="{{json .ChapterMap}}"
+     data-book="{{.Book.ID}}"
+     data-href="{{.ChapterHref}}"
+     data-total="{{.Total}}"></div>
 <nav class="reader-nav">
   {{if .Prev}}<a href="/read/{{.Book.ID}}/{{.Prev}}">{{t "web.reader.prev"}}</a>{{else}}<span></span>{{end}}
   {{if .Next}}<a href="/read/{{.Book.ID}}/{{.Next}}">{{t "web.reader.next"}}</a>{{else}}<span></span>{{end}}
@@ -29,10 +34,45 @@ document.addEventListener("DOMContentLoaded", function () {
   if (!el || !window.NekoReadium) return;
   var attr = document.documentElement.getAttribute("data-theme");
   var dark = attr === "dark" || (attr !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+  var chapters = {};
+  try { chapters = JSON.parse(el.dataset.chapters || "{}"); } catch (e) {}
+  var bookId = el.dataset.book;
+  var lastPost = 0;
+  var lastChapter = 0;
+
+  function onPosition(loc) {
+    var href = (loc && loc.href) || "";
+    var key = href.replace(/^https?:\/\/[^/]+\/pub\/\d+\/resource\//, "");
+    try { key = decodeURIComponent(key); } catch (e) {}
+    var ref = chapters[key];
+    if (!ref || !ref.id) return;
+    var chapterId = ref.id;
+    var now = Date.now();
+    if (chapterId === lastChapter && now - lastPost < 10000) return;
+    lastChapter = chapterId;
+    lastPost = now;
+    var total = parseInt(el.dataset.total || "0", 10);
+    var permille = Math.round(((loc && loc.totalProgression) || 0) * 1000);
+    if (!permille && total > 0) {
+      permille = Math.round(((ref.ordinal + 1) / total) * 1000);
+    }
+    fetch("/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Neko-Async": "1" },
+      body: "bookId=" + encodeURIComponent(bookId) +
+            "&chapterId=" + encodeURIComponent(chapterId) +
+            "&percentPermille=" + permille,
+      credentials: "same-origin"
+    }).catch(function () {});
+  }
+
   window.NekoReadium.mount(el, el.dataset.manifest, {
     background: dark ? "#14120F" : "#FBF7EF",
     text: dark ? "#E8E2D6" : "#1C1B1A",
-    cssUrl: "/static/readium-content.css?v={{.Version}}"
+    cssUrl: "/static/readium-content.css?v={{.Version}}",
+    initialHref: el.dataset.href,
+    onPosition: onPosition
   }).catch(function (err) {
     el.innerHTML = '<p class="muted" style="padding:24px">reader error: ' + (err && err.message ? err.message : err) + '</p>';
   });
