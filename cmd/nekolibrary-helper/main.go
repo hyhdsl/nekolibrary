@@ -35,6 +35,15 @@ func main() {
 	}
 	defer func() { _ = svc.Close() }()
 
+	migrateCtx, cancelMigrate := context.WithTimeout(context.Background(), 30*time.Second)
+	if applied, total, err := svc.Migrate(migrateCtx); err != nil {
+		cancelMigrate()
+		log.Fatalf("helper: migrate database: %v", err)
+	} else {
+		cancelMigrate()
+		log.Printf("helper: schema ready (%d/%d migrations)", applied, total)
+	}
+
 	if pw, action, bootErr := svc.EnsureBuiltinAdmin(context.Background()); bootErr != nil {
 		log.Printf("helper: ensure builtin admin: %v", bootErr)
 	} else if action != "" {

@@ -20,3 +20,6 @@ coverage.*
 *.swp
 .DS_Store
 Thumbs.db
+
+# 生产环境变量
+.env.prod

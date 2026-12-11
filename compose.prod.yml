@@ -1,0 +1,71 @@
+name: nekolibrary
+
+# 生产拓扑：helper 只在内部网络，web 只绑 127.0.0.1，由反向代理对外。
+# 依赖宿主机目录：/srv/books（书库，只读挂载）、/var/lib/nekolibrary（数据与备份）。
+services:
+  helper:
+    image: nekolibrary:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      TZ: Asia/Shanghai
+      HELPER_ADDR: 0.0.0.0:7070
+      LIBRARY_ROOT: /srv/books
+      NEKOLIBRARY_DATA_DIR: /var/lib/nekolibrary
+    volumes:
+      - /srv/books:/srv/books:ro
+      - /var/lib/nekolibrary:/var/lib/nekolibrary
+    expose:
+      - "7070"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7070/internal/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    image: nekolibrary:latest
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      WEB_ADDR: 0.0.0.0:7080
+      NEKOLIBRARY_HELPER_URL: http://helper:7070
+    ports:
+      - "127.0.0.1:8080:7080"
+    depends_on:
+      helper:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # 需要 MySQL 时启用：docker compose -f compose.prod.yml --profile mysql up -d
+  mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql-data:
