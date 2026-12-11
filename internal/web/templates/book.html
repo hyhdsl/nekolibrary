@@ -1,0 +1,23 @@
+{{define "content"}}
+<a class="back" href="/">{{t "web.book.back"}}</a>
+<section class="book-head">
+  <div class="cover cover-lg">{{if .Cover}}<img src="/covers/{{.Book.ID}}" alt="">{{else}}<span>{{.Initial}}</span>{{end}}</div>
+  <div>
+    <h1>{{.Book.Title}}</h1>
+    <p class="muted">{{.Book.Author}}</p>
+    {{if .Format}}<p class="muted">{{t "web.book.format"}}: {{.Format}}</p>{{end}}
+    {{if .Book.Description}}<p class="desc">{{.Book.Description}}</p>{{end}}
+    {{if .FirstChapter}}<a class="btn-primary" href="/read/{{.Book.ID}}/{{.FirstChapter}}">{{t "web.book.read"}}</a>{{end}}
+  </div>
+</section>
+<h2>{{t "web.book.chaps"}}</h2>
+{{if .Chapters}}
+<ol class="chapters">
+  {{range .Chapters}}
+  <li><a href="/read/{{$.Book.ID}}/{{.ID}}">{{.Title}}</a><span class="muted">{{t "web.book.chars" .CharCount}}</span></li>
+  {{end}}
+</ol>
+{{else}}
+<p class="muted">{{t "web.book.no_chaps"}}</p>
+{{end}}
+{{end}}

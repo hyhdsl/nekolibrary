@@ -46,6 +46,29 @@ services:
         condition: service_healthy
     command: ["go", "run", "./cmd/nekolibrary-helper"]
 
+  # 浏览器入口：只与 helper 通信，不直连数据库
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: nekolibrary-dev:go1.26
+    working_dir: /workspace
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+      WEB_ADDR: 0.0.0.0:7080
+      NEKOLIBRARY_HELPER_URL: http://helper:7070
+    volumes:
+      - .:/workspace
+      - go-mod-cache:/go/pkg/mod
+      - go-build-cache:/root/.cache/go-build
+    ports:
+      - "127.0.0.1:7080:7080"
+    depends_on:
+      - helper
+    command: ["go", "run", "./cmd/nekolibrary-web"]
+
   mysql:
     image: mysql:8.4
     restart: unless-stopped

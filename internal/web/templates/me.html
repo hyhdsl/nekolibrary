@@ -1,0 +1,8 @@
+{{define "content"}}
+<section class="page-head"><h1>{{t "web.me.title"}}</h1></section>
+<dl class="profile">
+  <dt>{{t "web.me.username"}}</dt><dd>{{.Profile.Username}}</dd>
+  <dt>{{t "web.me.email"}}</dt><dd>{{if .Profile.Email}}{{.Profile.Email}}{{else}}<span class="muted">{{t "web.me.no_email"}}</span>{{end}}</dd>
+  <dt>{{t "web.me.role"}}</dt><dd>{{.RoleLabel}}</dd>
+</dl>
+{{end}}

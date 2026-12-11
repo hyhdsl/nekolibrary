@@ -162,11 +162,20 @@ curl -s 127.0.0.1:7070/internal/health
 
 鉴权用 `Authorization: Bearer <token>` 或 Cookie `nekolibrary_session`；错误体是 {code, message}，code 与 core 错误码一致。
 
-## Web 面板（规划）
+## Web 面板
 
-方向已定：Material 3 只取设计令牌（CSS 变量）+ 原生组件；服务端渲染（html/template + embed）+ htmx 局部刷新；静态资源自托管、gzip、长缓存；封面与正文图片原生懒加载 + ETag 流式；正文一次一章、只返回一种形态。
+已实现骨架（文本阅读引擎）：服务端渲染（html/template + embed）、会话 Cookie、gzip、封面代理、亮/暗主题、中英双语。
 
-不引入 SPA 运行时与前端构建链，目标是首页 HTML/CSS/JS 各自 ≤ 20 KB（gzip）且无外部请求。
+~~~bash
+docker compose up -d helper web    # helper 127.0.0.1:7070，web http://127.0.0.1:7080
+~~~
+
+- 语言：Accept-Language 或 cookie nekolibrary_lang（zh-CN / en），文案全部走 internal/i18n
+- 主题：cookie nekolibrary_theme（light / dark / auto），默认跟随系统
+- 页面：/login、/（书架 + 继续阅读）、/books/{id}、/read/{book}/{chapter}、/me、/covers/{id}
+- Web 只调 helper 的 /internal 接口，不碰 store/library/core（boundary 测试强制）
+
+阅读引擎规划：文本（已实现）→ Readium navigator（EPUB）→ pdf.js（PDF），由 reader.engine 设置全局切换；navigator/pdf.js 只作为阅读页按需加载的独立 chunk。
 
 ## 安全
 

@@ -1,0 +1,33 @@
+{{define "content"}}
+<section class="page-head">
+  <h1>{{t "web.shelf.title"}}</h1>
+  <p class="muted">{{t "web.shelf.count" .Total}}</p>
+</section>
+{{if .Books}}
+<div class="grid">
+  {{range .Books}}
+  <a class="card" href="/books/{{.ID}}">
+    <div class="cover">{{if .Cover}}<img loading="lazy" decoding="async" src="/covers/{{.ID}}" alt="">{{else}}<span>{{.Initial}}</span>{{end}}</div>
+    <div class="card-title">{{.Title}}</div>
+    <div class="card-author">{{.Author}}</div>
+    {{if .ProgressLabel}}<div class="progress"><span style="width:{{.Percent}}%"></span></div><div class="card-meta">{{.ProgressLabel}}</div>{{end}}
+  </a>
+  {{end}}
+</div>
+{{else}}
+<div class="empty">
+  <h2>{{t "web.shelf.empty"}}</h2>
+  <p>{{t "web.shelf.empty_hint"}}</p>
+</div>
+{{end}}
+{{if .Continue}}
+<section class="continue">
+  <h2>{{t "web.nav.continue"}}</h2>
+  <ul class="continue-list">
+    {{range .Continue}}
+    <li><a href="/read/{{.BookID}}/{{.ChapterID}}">{{.Title}}</a><span class="muted">{{.PercentLabel}}</span></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}

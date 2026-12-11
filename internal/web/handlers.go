@@ -1,0 +1,464 @@
+package web
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/hyhdsl/nekolibrary/internal/i18n"
+)
+
+func (s *Server) t(r *http.Request, key string, args ...any) string {
+	return i18n.T(langOf(r), key, args...)
+}
+
+func (s *Server) sessionToken(r *http.Request) string {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func (s *Server) setSession(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   r.TLS != nil,
+		MaxAge:   7 * 24 * 3600,
+	})
+}
+
+func (s *Server) clearSession(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+}
+
+func (s *Server) redirectLogin(w http.ResponseWriter, r *http.Request) {
+	next := r.URL.RequestURI()
+	http.Redirect(w, r, "/login?next="+urlEncode(next), http.StatusSeeOther)
+}
+
+func urlEncode(v string) string { return url.QueryEscape(v) }
+
+// requireUser 校验会话；未登录时重定向到登录页。
+func (s *Server) requireUser(w http.ResponseWriter, r *http.Request) (User, bool) {
+	token := s.sessionToken(r)
+	if token == "" {
+		s.redirectLogin(w, r)
+		return User{}, false
+	}
+	user, err := s.client.Me(r.Context(), token)
+	if err != nil {
+		if api, ok := err.(*APIError); ok && api.Status == http.StatusUnauthorized {
+			s.clearSession(w)
+			s.redirectLogin(w, r)
+			return User{}, false
+		}
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return User{}, false
+	}
+	return user, true
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte("{\"status\":\"ok\"}"))
+}
+
+func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
+	name := path.Clean(r.PathValue("file"))
+	if strings.HasPrefix(name, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := readStatic(s.staticFS, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	if token := s.sessionToken(r); token != "" {
+		if _, err := s.client.Me(r.Context(), token); err == nil {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+	}
+	next := r.URL.Query().Get("next")
+	if next == "" || !strings.HasPrefix(next, "/") {
+		next = "/"
+	}
+	s.render(w, r, http.StatusOK, "login", map[string]any{
+		"Title": s.t(r, i18n.WebLoginTitle),
+		"Next":  next,
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		s.renderError(w, r, http.StatusBadRequest, err)
+		return
+	}
+	username := strings.TrimSpace(r.PostFormValue("username"))
+	password := r.PostFormValue("password")
+	next := r.PostFormValue("next")
+	if next == "" || !strings.HasPrefix(next, "/") {
+		next = "/"
+	}
+
+	token, _, err := s.client.Login(r.Context(), username, password)
+	if err != nil {
+		message := s.t(r, i18n.WebCommonError)
+		if api, ok := err.(*APIError); ok && api.Code != "" {
+			key := i18n.ErrKeyPrefix + api.Code
+			if _, found := i18n.Lookup(langOf(r), key); found {
+				message = s.t(r, key)
+			}
+		}
+		s.render(w, r, http.StatusUnauthorized, "login", map[string]any{
+			"Title": s.t(r, i18n.WebLoginTitle),
+			"Next":  next,
+			"Error": message,
+		})
+		return
+	}
+
+	s.setSession(w, r, token)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	s.clearSession(w)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (s *Server) handleTheme(w http.ResponseWriter, r *http.Request) {
+	mode := r.PathValue("mode")
+	switch mode {
+	case "light", "dark", "auto":
+	default:
+		mode = "auto"
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     themeCookie,
+		Value:    mode,
+		Path:     "/",
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   365 * 24 * 3600,
+	})
+	next := r.URL.Query().Get("next")
+	if next == "" || !strings.HasPrefix(next, "/") {
+		next = "/"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func (s *Server) handleBooks(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	token := s.sessionToken(r)
+
+	books, err := s.client.Books(r.Context(), token, 50, 0)
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+	cont, err := s.client.Continue(r.Context(), token, 5)
+	if err != nil {
+		cont = nil
+	}
+
+	progress := map[int64]int{}
+	for _, it := range cont {
+		progress[it.Book.ID] = int(it.Progress.Percent)
+	}
+
+	items := make([]map[string]any, 0, len(books))
+	for _, b := range books {
+		item := map[string]any{
+			"ID":     b.ID,
+			"Title":  b.Title,
+			"Author": b.Author,
+			"Cover":  b.CoverPath != "",
+			"Initial": initialOf(b.Title),
+		}
+		if pct, ok := progress[b.ID]; ok {
+			item["Percent"] = pct
+			item["ProgressLabel"] = s.t(r, i18n.WebShelfRead, pct)
+		}
+		items = append(items, item)
+	}
+
+	continueItems := make([]map[string]any, 0, len(cont))
+	for _, it := range cont {
+		var chapter int64
+		if it.Progress.ChapterID != nil {
+			chapter = *it.Progress.ChapterID
+		}
+		continueItems = append(continueItems, map[string]any{
+			"Title":        it.Book.Title,
+			"BookID":       it.Book.ID,
+			"ChapterID":    chapter,
+			"PercentLabel": s.t(r, i18n.WebShelfRead, int(it.Progress.Percent)),
+		})
+	}
+
+	s.render(w, r, http.StatusOK, "books", map[string]any{
+		"Title":    s.t(r, i18n.WebShelfTitle),
+		"User":     user,
+		"Active":   "books",
+		"Books":    items,
+		"Total":    len(items),
+		"Continue": continueItems,
+		"IsAdmin":  user.Role == "admin",
+	})
+}
+
+func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		s.renderError(w, r, http.StatusNotFound, &APIError{Status: 404, Code: "book_not_found"})
+		return
+	}
+
+	detail, err := s.client.Detail(r.Context(), s.sessionToken(r), id)
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+
+	chapters := make([]map[string]any, 0, len(detail.Chapters))
+	var first int64
+	for idx, c := range detail.Chapters {
+		if idx == 0 {
+			first = c.ID
+		}
+		chapters = append(chapters, map[string]any{
+			"ID":        c.ID,
+			"Title":     c.Title,
+			"CharCount": c.CharCount,
+		})
+	}
+
+	var format string
+	var cover bool
+	for _, f := range detail.Files {
+		if format == "" {
+			format = f.Format
+		}
+		if f.CoverHref != "" {
+			cover = true
+		}
+	}
+	if detail.Book.CoverPath != "" {
+		cover = true
+	}
+
+	s.render(w, r, http.StatusOK, "book", map[string]any{
+		"Title": detail.Book.Title,
+		"User":  user,
+		"Active": "books",
+		"Book": map[string]any{
+			"ID":          detail.Book.ID,
+			"Title":       detail.Book.Title,
+			"Author":      detail.Book.Author,
+			"Description": detail.Book.Description,
+		},
+		"Chapters":     chapters,
+		"FirstChapter": first,
+		"Format":       format,
+		"Cover":        cover,
+		"Initial":      initialOf(detail.Book.Title),
+	})
+}
+
+func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	bookID, err1 := strconv.ParseInt(r.PathValue("book"), 10, 64)
+	chapterID, err2 := strconv.ParseInt(r.PathValue("chapter"), 10, 64)
+	if err1 != nil || err2 != nil || bookID <= 0 || chapterID <= 0 {
+		s.renderError(w, r, http.StatusNotFound, &APIError{Status: 404, Code: "chapter_not_found"})
+		return
+	}
+
+	token := s.sessionToken(r)
+	detail, err := s.client.Detail(r.Context(), token, bookID)
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+
+	idx := -1
+	for i, c := range detail.Chapters {
+		if c.ID == chapterID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		s.renderError(w, r, http.StatusNotFound, &APIError{Status: 404, Code: "chapter_not_found"})
+		return
+	}
+
+	content, err := s.client.ChapterContent(r.Context(), token, bookID, chapterID)
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+
+	total := len(detail.Chapters)
+	var prev, next int64
+	if idx > 0 {
+		prev = detail.Chapters[idx-1].ID
+	}
+	if idx+1 < total {
+		next = detail.Chapters[idx+1].ID
+	}
+	permille := 0
+	if total > 0 {
+		permille = (idx + 1) * 1000 / total
+	}
+
+	s.render(w, r, http.StatusOK, "reader", map[string]any{
+		"Title": detail.Chapters[idx].Title,
+		"User":  user,
+		"Immersive": true,
+		"Book":      map[string]any{"ID": bookID, "Title": detail.Book.Title},
+		"Chapter":   map[string]any{"ID": chapterID, "Title": detail.Chapters[idx].Title},
+		"Text":      content.Text,
+		"Prev":      prev,
+		"Next":      next,
+		"Position":  idx + 1,
+		"Total":     total,
+		"PercentPermille": permille,
+	})
+}
+
+func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.renderError(w, r, http.StatusBadRequest, err)
+		return
+	}
+	bookID, _ := strconv.ParseInt(r.PostFormValue("bookId"), 10, 64)
+	chapterID, _ := strconv.ParseInt(r.PostFormValue("chapterId"), 10, 64)
+	permille, _ := strconv.Atoi(r.PostFormValue("percentPermille"))
+	if bookID <= 0 {
+		s.renderError(w, r, http.StatusBadRequest, &APIError{Status: 400, Code: "invalid_book_id"})
+		return
+	}
+
+	p := Progress{BookID: bookID, PercentPermille: permille}
+	if chapterID > 0 {
+		p.ChapterID = &chapterID
+	}
+	if err := s.client.SetProgress(r.Context(), s.sessionToken(r), p); err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+
+	back := r.Referer()
+	if back == "" {
+		back = fmt.Sprintf("/books/%d", bookID)
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	roleKey := i18n.WebRoleUser
+	if user.Role == "admin" {
+		roleKey = i18n.WebRoleAdmin
+	}
+	s.render(w, r, http.StatusOK, "me", map[string]any{
+		"Title":     s.t(r, i18n.WebMeTitle),
+		"User":      user,
+		"Active":    "me",
+		"Profile":   user,
+		"RoleLabel": s.t(r, roleKey),
+		"IsAdmin":   user.Role == "admin",
+	})
+}
+
+func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	_ = user
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	resp, err := s.client.Cover(r.Context(), s.sessionToken(r), id)
+	if err != nil {
+		s.renderError(w, r, http.StatusNotFound, err)
+		return
+	}
+	defer resp.Body.Close()
+
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, resp.Body)
+}
+
+func initialOf(title string) string {
+	if title == "" {
+		return "?"
+	}
+	r, _ := utf8.DecodeRuneInString(title)
+	return string(r)
+}
+
+func readStatic(fsys fs.FS, name string) ([]byte, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+

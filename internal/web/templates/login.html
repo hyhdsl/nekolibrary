@@ -1,0 +1,23 @@
+{{define "content"}}
+<main class="login">
+  <section class="login-brand">
+    <h1>{{t "web.app.name"}}</h1>
+    <p>{{t "web.login.subtitle"}}</p>
+  </section>
+  <section class="login-card">
+    <h2>{{t "web.login.title"}}</h2>
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <label>{{t "web.login.username"}}
+        <input name="username" autocomplete="username" required>
+      </label>
+      <label>{{t "web.login.password"}}
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn-primary" type="submit">{{t "web.login.submit"}}</button>
+    </form>
+    <p class="hint">{{t "web.login.hint"}}</p>
+  </section>
+</main>
+{{end}}

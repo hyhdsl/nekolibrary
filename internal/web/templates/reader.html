@@ -1,0 +1,20 @@
+{{define "content"}}
+<header class="reader-bar">
+  <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
+  <span class="muted">{{t "web.reader.pos" .Position .Total}}</span>
+  <form method="post" action="/progress" class="inline">
+    <input type="hidden" name="bookId" value="{{.Book.ID}}">
+    <input type="hidden" name="chapterId" value="{{.Chapter.ID}}">
+    <input type="hidden" name="percentPermille" value="{{.PercentPermille}}">
+    <button class="text-btn" type="submit">{{t "web.reader.mark"}}</button>
+  </form>
+</header>
+<article class="reader">
+  <h1>{{.Chapter.Title}}</h1>
+  {{if .Text}}<div class="reader-body">{{.Text}}</div>{{else}}<p class="muted">{{t "web.reader.empty"}}</p>{{end}}
+</article>
+<nav class="reader-nav">
+  {{if .Prev}}<a href="/read/{{.Book.ID}}/{{.Prev}}">{{t "web.reader.prev"}}</a>{{else}}<span></span>{{end}}
+  {{if .Next}}<a href="/read/{{.Book.ID}}/{{.Next}}">{{t "web.reader.next"}}</a>{{else}}<span></span>{{end}}
+</nav>
+{{end}}

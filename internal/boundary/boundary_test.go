@@ -52,6 +52,8 @@ func TestDependencyDirection(t *testing.T) {
 		{"../cli", []string{"internal/store", "internal/library"}},
 		// helper 也只编排 core
 		{"../helper", []string{"internal/store", "internal/library"}},
+		// Web 面板只通过 helper 的 HTTP 接口取数，不碰 core/store/library
+		{"../web", []string{"internal/store", "internal/library", "internal/core"}},
 	}
 
 	for _, c := range cases {
