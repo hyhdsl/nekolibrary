@@ -17,16 +17,16 @@ import (
 	"github.com/hyhdsl/nekolibrary/internal/uuidv7"
 )
 
-// 用例层的错误。
+// 用例层的错误：只携带 code，文案由表现层（CLI/Web）按语言决定。
 var (
 	// ErrBadCredentials 表示用户名或密码不对。
-	ErrBadCredentials = errors.New("core: 用户名或密码不正确")
+	ErrBadCredentials = &CodedError{Code: CodeBadCredentials, Msg: "core: bad credentials"}
 	// ErrUserDisabled 表示账号被停用。
-	ErrUserDisabled = errors.New("core: 账号已停用")
+	ErrUserDisabled = &CodedError{Code: CodeUserDisabled, Msg: "core: user disabled"}
 	// ErrSessionInvalid 表示令牌无效或已过期。
-	ErrSessionInvalid = errors.New("core: 会话无效或已过期")
+	ErrSessionInvalid = &CodedError{Code: CodeSessionInvalid, Msg: "core: session invalid"}
 	// ErrNoReadableFile 表示这本书没有可读正文的文件。
-	ErrNoReadableFile = errors.New("core: 这本书没有可读取正文的文件")
+	ErrNoReadableFile = &CodedError{Code: CodeNoReadableFile, Msg: "core: no readable file"}
 )
 
 // Options 是构造 Service 所需的外部参数。
@@ -58,7 +58,7 @@ func (s *Service) Scan(ctx context.Context, root string, dryRun bool) (ScanRepor
 		root = s.root
 	}
 	if strings.TrimSpace(root) == "" {
-		return ScanReport{}, errors.New("core: 未配置书库根目录")
+		return ScanReport{}, codeError(CodeNoLibraryRoot, "core: library root is not configured")
 	}
 	return scanLibrary(ctx, s.store, ScanOptions{Root: root, DryRun: dryRun})
 }

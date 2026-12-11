@@ -110,6 +110,18 @@ CLI ──调用──> core
 
 这些规则由 internal/boundary 的测试强制：用 go/parser 检查各包 import，越界即失败。
 
+## 国际化
+
+core 只返回错误码（bad_credentials、last_admin…），CLI 按语言渲染文案；文案在 internal/i18n 的 Go map 里（zh-CN / en）。
+
+~~~bash
+nekolibrary --lang en books list
+NEKOLIBRARY_LANG=en nekolibrary
+nekolibrary> lang en
+~~~
+
+优先级：--lang > NEKOLIBRARY_LANG > LC_ALL > LANG > zh-CN。缺 key 时回退中文，再回退 key 本身。
+
 ## 安全
 
 仓库启用 gitleaks：CI 在每次 push/PR 扫全历史；本地用 scripts/gitleaks 跑（docker 化）。可选 pre-commit 钩子在 .githooks/，用 git config core.hooksPath .githooks 启用。

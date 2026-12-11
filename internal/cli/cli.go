@@ -1,6 +1,7 @@
 // Package cli 实现 nekolibrary 的命令分发与交互式 shell。
 //
-// 一次性命令与交互 shell 共用同一张命令表，参数风格统一为 -flag。
+// 一次性命令与交互 shell 共用同一张命令表，参数风格统一为 -flag；
+// 所有展示文案都经 i18n 目录，core 只返回错误码。
 package cli
 
 import (
@@ -15,24 +16,35 @@ import (
 
 	"github.com/hyhdsl/nekolibrary/internal/config"
 	"github.com/hyhdsl/nekolibrary/internal/core"
+	"github.com/hyhdsl/nekolibrary/internal/i18n"
 )
 
 // Session 保存一次运行或一个交互会话的状态。
 type Session struct {
 	ctx    context.Context
 	cfg    config.Config
+	lang   i18n.Lang
 	out    io.Writer
 	errOut io.Writer
 	svc    *core.Service
 }
 
 // NewSession 创建会话，不立即连接数据库。
-func NewSession(ctx context.Context, cfg config.Config, out, errOut io.Writer) *Session {
-	return &Session{ctx: ctx, cfg: cfg, out: out, errOut: errOut}
+func NewSession(ctx context.Context, cfg config.Config, lang i18n.Lang, out, errOut io.Writer) *Session {
+	return &Session{ctx: ctx, cfg: cfg, lang: lang, out: out, errOut: errOut}
 }
 
 // Config 返回当前配置副本。
 func (s *Session) Config() config.Config { return s.cfg }
+
+// Lang 返回当前语言。
+func (s *Session) Lang() i18n.Lang { return s.lang }
+
+// SetLang 切换语言。
+func (s *Session) SetLang(l i18n.Lang) { s.lang = l }
+
+// T 翻译一个文案 key。
+func (s *Session) T(key string, args ...any) string { return i18n.T(s.lang, key, args...) }
 
 // Service 懒加载数据库连接。
 func (s *Session) Service() (*core.Service, error) {
@@ -72,13 +84,40 @@ func (s *Session) Reconfigure(apply func(*config.Config)) error {
 // Run 是 CLI 的唯一入口：无参数进交互 shell，有参数执行一次性命令。
 func Run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer) error {
 	cfg := config.Load()
-	session := NewSession(ctx, cfg, out, errOut)
+
+	langFlag, rest := extractLangFlag(args)
+	session := NewSession(ctx, cfg, i18n.Detect(langFlag), out, errOut)
 	defer session.Close()
 
-	if len(args) == 0 {
+	if len(rest) == 0 {
 		return runShell(session, in)
 	}
-	return session.Execute(strings.Join(args, " "))
+	return session.Execute(strings.Join(rest, " "))
+}
+
+// extractLangFlag 摘出 --lang，返回其值与剩余参数。
+func extractLangFlag(args []string) (string, []string) {
+	var (
+		lang string
+		rest []string
+	)
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--lang" || arg == "-lang":
+			if i+1 < len(args) {
+				lang = args[i+1]
+				i++
+			}
+		case strings.HasPrefix(arg, "--lang="):
+			lang = strings.TrimPrefix(arg, "--lang=")
+		case strings.HasPrefix(arg, "-lang="):
+			lang = strings.TrimPrefix(arg, "-lang=")
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	return lang, rest
 }
 
 // Execute 解析并执行一行命令。
@@ -93,11 +132,28 @@ func (s *Session) Execute(line string) error {
 			continue
 		}
 		key := strings.Join(tokens[:n], " ")
+		if alias, ok := commandAliases[key]; ok {
+			key = alias
+		}
 		if cmd, ok := commandTable[key]; ok {
 			return cmd.Run(s, tokens[n:])
 		}
 	}
-	return fmt.Errorf("未知命令 %q，输入 help 查看命令列表", tokens[0])
+	return fmt.Errorf("%s", s.T(i18n.MsgUnknownCmd, tokens[0]))
+}
+
+// FormatError 把错误渲染成当前语言的文案。
+func (s *Session) FormatError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if code, ok := core.CodeOf(err); ok {
+		key := i18n.ErrKeyPrefix + string(code)
+		if _, exists := i18n.Lookup(s.lang, key); exists {
+			return i18n.T(s.lang, key, core.ArgsOf(err)...)
+		}
+	}
+	return err.Error()
 }
 
 // SplitArgs 按空白切分，支持单双引号包裹。

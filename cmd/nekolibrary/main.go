@@ -10,7 +10,7 @@ import (
 
 func main() {
 	if err := cli.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		fmt.Fprintln(os.Stderr, cli.ErrorText(os.Args[1:], err))
 		os.Exit(1)
 	}
 }

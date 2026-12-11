@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -11,7 +10,7 @@ import (
 )
 
 // ErrLastAdmin 表示会移除最后一个启用的管理员。
-var ErrLastAdmin = errors.New("core: 不能移除最后一个启用的管理员")
+var ErrLastAdmin = &CodedError{Code: CodeLastAdmin, Msg: "core: cannot remove last admin"}
 
 // ---- 类型别名：让上层（CLI）只依赖 core，不必直接 import store ----
 
@@ -73,7 +72,7 @@ func (s *Service) SchemaVersion(ctx context.Context) (int, error) {
 func (s *Service) Ping(ctx context.Context) error {
 	var one int
 	if err := s.store.DB().QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil {
-		return fmt.Errorf("core: 数据库不可用: %w", err)
+		return wrap(CodeDBUnavailable, err, "core: database unavailable")
 	}
 	return nil
 }

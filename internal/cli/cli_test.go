@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/hyhdsl/nekolibrary/internal/config"
+	"github.com/hyhdsl/nekolibrary/internal/core"
+	"github.com/hyhdsl/nekolibrary/internal/i18n"
 )
 
 func newTestSession(t *testing.T) (*Session, *bytes.Buffer) {
@@ -19,7 +21,7 @@ func newTestSession(t *testing.T) (*Session, *bytes.Buffer) {
 		Driver: "sqlite",
 		Path:   filepath.Join(t.TempDir(), "cli.db"),
 	}
-	session := NewSession(context.Background(), cfg, &out, &out)
+	session := NewSession(context.Background(), cfg, i18n.ZH, &out, &out)
 	t.Cleanup(session.Close)
 	return session, &out
 }
@@ -122,5 +124,60 @@ func TestShellReadsUntilExit(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "nekolibrary>") {
 		t.Fatalf("提示符未出现: %q", out.String())
+	}
+}
+func TestEnglishOutput(t *testing.T) {
+	var out bytes.Buffer
+	cfg := config.Config{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "en.db")}
+	session := NewSession(context.Background(), cfg, i18n.EN, &out, &out)
+	t.Cleanup(session.Close)
+
+	if err := session.Execute("migrate"); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	out.Reset()
+	if err := session.Execute("settings set site.name Library"); err != nil {
+		t.Fatalf("settings set: %v", err)
+	}
+	if !strings.Contains(out.String(), "wrote") {
+		t.Fatalf("英文写入文案 = %q", out.String())
+	}
+
+	out.Reset()
+	if err := runShell(session, strings.NewReader("exit\n")); err != nil {
+		t.Fatalf("runShell: %v", err)
+	}
+	if !strings.Contains(out.String(), "interactive mode") {
+		t.Fatalf("英文 banner = %q", out.String())
+	}
+}
+
+func TestFormatErrorUsesLanguage(t *testing.T) {
+	session, _ := newTestSession(t)
+
+	session.SetLang(i18n.EN)
+	if got := session.FormatError(core.ErrBadCredentials); !strings.Contains(got, "invalid username") {
+		t.Fatalf("英文错误 = %q", got)
+	}
+	session.SetLang(i18n.ZH)
+	if got := session.FormatError(core.ErrBadCredentials); !strings.Contains(got, "用户名") {
+		t.Fatalf("中文错误 = %q", got)
+	}
+}
+
+func TestLangCommand(t *testing.T) {
+	session, out := newTestSession(t)
+	if err := session.Execute("lang en"); err != nil {
+		t.Fatalf("lang en: %v", err)
+	}
+	if session.Lang() != i18n.EN {
+		t.Fatalf("语言 = %q，期望 en", session.Lang())
+	}
+	out.Reset()
+	if err := session.Execute("lang zh-CN"); err != nil {
+		t.Fatalf("lang zh-CN: %v", err)
+	}
+	if session.Lang() != i18n.ZH {
+		t.Fatalf("语言 = %q，期望 zh-CN", session.Lang())
 	}
 }
