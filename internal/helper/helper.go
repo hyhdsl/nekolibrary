@@ -47,6 +47,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /internal/chapters/{id}/content", s.auth(s.handleChapterContent))
 	s.mux.Handle("GET /internal/continue", s.auth(s.handleContinueReading))
 	s.mux.Handle("POST /internal/progress", s.auth(s.handleSetProgress))
+	s.mux.Handle("GET /internal/progress", s.auth(s.handleGetProgress))
 	s.mux.Handle("POST /internal/scan", s.auth(s.requireAdmin(s.handleScan)))
 
 	s.mux.Handle("GET /internal/me", s.auth(s.handleMe))
@@ -59,6 +60,7 @@ func (s *Server) routes() {
 	s.mux.Handle("DELETE /internal/me/sessions/{id}", s.auth(s.handleRevokeMySession))
 	s.mux.Handle("GET /internal/books/{id}/cover", s.auth(s.handleBookCover))
 	s.mux.Handle("GET /internal/books/{id}/file", s.auth(s.handleBookFile))
+	s.mux.Handle("PUT /internal/books/{id}/cover", s.auth(s.handleSetBookCover))
 
 	// 渲染引擎（Readium 等）：RWPM 清单与书内资源
 	s.mux.Handle("GET /internal/publications/{id}/manifest.json", s.auth(s.handlePublicationManifest))

@@ -269,6 +269,39 @@ func (c *Client) GetBytes(ctx context.Context, token, path string) ([]byte, stri
 }
 
 
+
+// GetProgress 读取当前用户在某本书上的进度。
+func (c *Client) GetProgress(ctx context.Context, token string, bookID int64) (Progress, error) {
+	var p Progress
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/internal/progress?bookId=%d", bookID), token, nil, &p)
+	return p, err
+}
+
+// PutCover 上传封面图片字节。
+func (c *Client) PutCover(ctx context.Context, token string, bookID int64, data []byte, contentType string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
+		fmt.Sprintf("%s/internal/books/%d/cover", c.base, bookID), bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	if contentType == "" {
+		contentType = "image/png"
+	}
+	req.Header.Set("Content-Type", contentType)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return &APIError{Status: resp.StatusCode}
+	}
+	return nil
+}
+
 // BookFile 取原始文件字节流，调用方负责关闭。
 func (c *Client) BookFile(ctx context.Context, token string, bookID int64, format string) (*http.Response, error) {
 	path := fmt.Sprintf("/internal/books/%d/file?format=%s", bookID, url.QueryEscape(format))

@@ -96,6 +96,24 @@ func (s *Service) SetBookCover(ctx context.Context, actor Actor, bookID int64, s
 	return s.writeCover(ctx, bookID, raw, ext)
 }
 
+// SetBookCoverBytes 用原始图片字节设置封面（PDF 首页渲染、客户端上传等）。
+func (s *Service) SetBookCoverBytes(ctx context.Context, bookID int64, raw []byte, ext string) (string, error) {
+	if bookID <= 0 {
+		return "", errors.New("core: cover requires a valid book id")
+	}
+	ext = strings.ToLower(ext)
+	if !allowedCoverExt(ext) {
+		return "", fmt.Errorf("core: unsupported cover extension %q", ext)
+	}
+	if len(raw) == 0 {
+		return "", errors.New("core: empty cover data")
+	}
+	if len(raw) > 8<<20 {
+		return "", errors.New("core: cover data too large")
+	}
+	return s.writeCover(ctx, bookID, raw, ext)
+}
+
 // ExtractBookCover 从 EPUB 内嵌封面导出到数据目录并设为封面（管理员）。
 func (s *Service) ExtractBookCover(ctx context.Context, actor Actor, bookID int64) (string, error) {
 	if err := requireAdmin(actor); err != nil {

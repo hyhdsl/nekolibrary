@@ -49,7 +49,7 @@ type Server struct {
 	assetVer   string
 }
 
-var pageFiles = []string{"login", "books", "book", "reader", "reader_epub", "me", "continue", "admin", "error"}
+var pageFiles = []string{"login", "books", "book", "reader", "reader_epub", "reader_pdf", "me", "continue", "admin", "error"}
 
 // New 构造 Web 服务。
 func New(cfg Config) *Server {
@@ -125,6 +125,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin", s.handleAdmin)
 	s.mux.HandleFunc("GET /covers/{id}", s.handleCover)
 	s.mux.HandleFunc("GET /books/{id}/file", s.handleBookFile)
+	s.mux.HandleFunc("PUT /covers/{id}", s.handlePDFCover)
 
 	s.mux.HandleFunc("GET /pub/{id}/manifest.json", s.handlePubManifest)
 	s.mux.HandleFunc("GET /pub/{id}/resource/{href...}", s.handlePubResource)

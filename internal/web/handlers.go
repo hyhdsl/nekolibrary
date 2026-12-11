@@ -322,14 +322,10 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content, err := s.client.ChapterContent(r.Context(), token, bookID, chapterID)
-	if err != nil {
-		s.renderError(w, r, http.StatusBadGateway, err)
-		return
-	}
-
 	format := ""
 	hasEPUB := false
+	hasPDF := false
+	totalPages := 0
 	for _, f := range detail.Files {
 		if format == "" {
 			format = f.Format
@@ -337,13 +333,33 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		if f.Format == "epub" {
 			hasEPUB = true
 		}
+		if f.Format == "pdf" {
+			hasPDF = true
+			if f.PageCount > totalPages {
+				totalPages = f.PageCount
+			}
+		}
 	}
+	if totalPages <= 0 {
+		totalPages = 1
+	}
+	_ = hasEPUB
+	_ = hasPDF
 	setting := s.engineOf(r)
 	if forced := r.URL.Query().Get("engine"); forced == "text" || forced == "epub" || forced == "pdf" {
 		// 单次覆盖，不写设置：Readium 渲染失败时页内可一键回退文本。
 		setting = forced
 	}
 	engine := resolveEngine(setting, format)
+
+	var content ChapterContent
+	if engine != "pdf" {
+		content, err = s.client.ChapterContent(r.Context(), token, bookID, chapterID)
+		if err != nil {
+			s.renderError(w, r, http.StatusBadGateway, err)
+			return
+		}
+	}
 	fallback := false
 	if setting == "epub" && !hasEPUB {
 		fallback = true
@@ -361,6 +377,21 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		permille = (idx + 1) * 1000 / total
 	}
 
+	pageNo := 1
+	if v := r.URL.Query().Get("page"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			pageNo = n
+		}
+	} else if p, err := s.client.GetProgress(r.Context(), s.sessionToken(r), bookID); err == nil && p.CharOffset > 0 {
+		pageNo = p.CharOffset
+	}
+	if pageNo < 1 {
+		pageNo = 1
+	}
+	if pageNo > totalPages {
+		pageNo = totalPages
+	}
+
 	type chapterRef struct {
 		ID      int64 `json:"id"`
 		Ordinal int   `json:"ordinal"`
@@ -374,6 +405,9 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 	page := "reader"
 	if engine == "epub" {
 		page = "reader_epub"
+	}
+	if engine == "pdf" {
+		page = "reader_pdf"
 	}
 	toast := ""
 	if fallback {
@@ -394,6 +428,12 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		"Paragraphs": paragraphsOf(content.Text, detail.Chapters[idx].Title),
 		"Prev":      prev,
 		"Next":      next,
+		"Page":       pageNo,
+		"TotalPages": totalPages,
+		"NeedsCover": detail.Book.CoverPath == "",
+		"FileURL":    fmt.Sprintf("/books/%d/file?format=pdf", bookID),
+		"PrevPage":   maxInt(1, pageNo-1),
+		"NextPage":   minInt(totalPages, pageNo+1),
 		"Position":  idx + 1,
 		"Total":     total,
 		"PercentPermille": permille,
@@ -411,12 +451,13 @@ func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
 	bookID, _ := strconv.ParseInt(r.PostFormValue("bookId"), 10, 64)
 	chapterID, _ := strconv.ParseInt(r.PostFormValue("chapterId"), 10, 64)
 	permille, _ := strconv.Atoi(r.PostFormValue("percentPermille"))
+	charOffset, _ := strconv.Atoi(r.PostFormValue("charOffset"))
 	if bookID <= 0 {
 		s.renderError(w, r, http.StatusBadRequest, &APIError{Status: 400, Code: "invalid_book_id"})
 		return
 	}
 
-	p := Progress{BookID: bookID, PercentPermille: permille}
+	p := Progress{BookID: bookID, PercentPermille: permille, CharOffset: charOffset}
 	if chapterID > 0 {
 		p.ChapterID = &chapterID
 	}
@@ -512,10 +553,16 @@ func resolveEngine(setting, format string) string {
 		}
 		return "text"
 	case "pdf":
+		if format == "pdf" {
+			return "pdf"
+		}
 		return "text"
 	default:
-		if format == "epub" {
+		switch format {
+		case "epub":
 			return "epub"
+		case "pdf":
+			return "pdf"
 		}
 		return "text"
 	}
@@ -808,6 +855,47 @@ func (s *Server) handleBookFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+
+// handlePDFCover 接收阅读页上传的首页截图并保存为封面。
+func (s *Server) handlePDFCover(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<20+1))
+	if err != nil || len(raw) == 0 || len(raw) > 8<<20 {
+		http.Error(w, "invalid cover", http.StatusBadRequest)
+		return
+	}
+	contentType := r.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "image/png"
+	}
+	if err := s.client.PutCover(r.Context(), s.sessionToken(r), id, raw, contentType); err != nil {
+		http.Error(w, "cover upload failed", http.StatusBadGateway)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func initialOf(title string) string {

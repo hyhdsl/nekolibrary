@@ -1,0 +1,92 @@
+{{define "content"}}
+<header class="reader-bar">
+  <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
+  <span class="reader-pos muted">{{t "web.reader.pagepos" .Page .TotalPages}}</span>
+  <div class="reader-meta">
+    <a class="text-btn" href="?page={{.PrevPage}}">{{t "web.pdf.prev"}}</a>
+    <a class="text-btn" href="?page={{.NextPage}}">{{t "web.pdf.next"}}</a>
+    <form method="get" class="inline">
+      <input class="page-input" type="number" name="page" min="1" max="{{.TotalPages}}" value="{{.Page}}">
+      <button class="text-btn" type="submit">{{t "web.pdf.jump"}}</button>
+    </form>
+    <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
+      <label class="engine">{{t "web.engine"}}
+        <select name="engine" onchange="this.form.submit()">
+          <option value="auto"{{if eq .Engine "auto"}} selected{{end}}>{{t "web.engine.auto"}}</option>
+          <option value="text"{{if eq .Engine "text"}} selected{{end}}>{{t "web.engine.text"}}</option>
+          <option value="epub"{{if eq .Engine "epub"}} selected{{end}}>{{t "web.engine.epub"}}</option>
+          <option value="pdf"{{if eq .Engine "pdf"}} selected{{end}}>{{t "web.engine.pdf"}}</option>
+        </select>
+      </label>
+      <input type="hidden" name="next" value="{{.NextURL}}">
+      <noscript><button class="text-btn" type="submit">OK</button></noscript>
+    </form>
+  </div>
+</header>
+<div class="pdf-stage">
+  <canvas id="pdf-canvas" data-book="{{.Book.ID}}" data-chapter="{{.Chapter.ID}}"
+          data-page="{{.Page}}" data-total="{{.TotalPages}}" data-needs-cover="{{if .NeedsCover}}1{{else}}0{{end}}"></canvas>
+  <p id="pdf-status" class="muted">{{t "web.pdf.loading"}}</p>
+</div>
+<script type="module">
+import * as pdfjsLib from "/static/vendor/pdfjs/pdf.min.mjs?v={{.AssetVersion}}";
+pdfjsLib.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/pdf.worker.min.mjs?v={{.AssetVersion}}";
+
+const canvas = document.getElementById("pdf-canvas");
+const status = document.getElementById("pdf-status");
+const bookId = canvas.dataset.book;
+const chapterId = canvas.dataset.chapter;
+const pageNumber = parseInt(canvas.dataset.page, 10) || 1;
+const totalPages = parseInt(canvas.dataset.total, 10) || 1;
+const needsCover = canvas.dataset.needsCover === "1";
+
+async function postProgress() {
+  const body = "bookId=" + encodeURIComponent(bookId) +
+    "&chapterId=" + encodeURIComponent(chapterId) +
+    "&charOffset=" + pageNumber +
+    "&percentPermille=" + Math.round((pageNumber / totalPages) * 1000);
+  try {
+    await fetch("/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Neko-Async": "1" },
+      body: body,
+      credentials: "same-origin"
+    });
+  } catch (e) {}
+}
+
+async function uploadCover() {
+  try {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) return;
+    await fetch("/covers/" + bookId, {
+      method: "PUT",
+      headers: { "Content-Type": "image/png" },
+      body: blob,
+      credentials: "same-origin"
+    });
+  } catch (e) {}
+}
+
+async function render() {
+  try {
+    const pdf = await pdfjsLib.getDocument({ url: "/books/" + bookId + "/file?format=pdf", withCredentials: true }).promise;
+    const page = await pdf.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const maxWidth = Math.min(window.innerWidth - 64, 1100);
+    const scale = maxWidth / base.width;
+    const viewport = page.getViewport({ scale: scale });
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+    status.textContent = "";
+    postProgress();
+    if (needsCover && pageNumber === 1) uploadCover();
+  } catch (err) {
+    status.textContent = "PDF error: " + (err && err.message ? err.message : err);
+  }
+}
+
+render();
+</script>
+{{end}}
