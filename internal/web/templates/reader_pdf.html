@@ -1,4 +1,5 @@
 {{define "content"}}
+<style>body { overflow: hidden; }</style>
 <header class="reader-bar">
   <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
   <span class="reader-pos muted">{{t "web.reader.pagepos" .Page .TotalPages}}</span>
@@ -9,6 +10,16 @@
       <input class="page-input" type="number" name="page" min="1" max="{{.TotalPages}}" value="{{.Page}}">
       <button class="text-btn" type="submit">{{t "web.pdf.jump"}}</button>
     </form>
+    <label class="engine">{{t "web.engine"}}
+      <select id="pdf-zoom" name="zoom">
+        <option value="fit" selected>{{t "web.pdf.fit"}}</option>
+        <option value="width">{{t "web.pdf.fitwidth"}}</option>
+        <option value="125">125%</option>
+        <option value="150">150%</option>
+        <option value="200">200%</option>
+        <option value="300">300%</option>
+      </select>
+    </label>
     <form method="post" action="/read/{{.Book.ID}}/{{.Chapter.ID}}/engine" class="inline">
       <label class="engine">{{t "web.engine"}}
         <select name="engine" onchange="this.form.submit()">
@@ -23,7 +34,7 @@
     </form>
   </div>
 </header>
-<div class="pdf-stage">
+<div class="pdf-viewport" id="pdf-viewport">
   <canvas id="pdf-canvas" data-book="{{.Book.ID}}" data-chapter="{{.Chapter.ID}}"
           data-page="{{.Page}}" data-total="{{.TotalPages}}" data-needs-cover="{{if .NeedsCover}}1{{else}}0{{end}}"></canvas>
   <p id="pdf-status" class="muted">{{t "web.pdf.loading"}}</p>
@@ -34,11 +45,15 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/pdf.worker.min.mj
 
 const canvas = document.getElementById("pdf-canvas");
 const status = document.getElementById("pdf-status");
+const viewportEl = document.getElementById("pdf-viewport");
+const zoomSelect = document.getElementById("pdf-zoom");
 const bookId = canvas.dataset.book;
 const chapterId = canvas.dataset.chapter;
 const pageNumber = parseInt(canvas.dataset.page, 10) || 1;
 const totalPages = parseInt(canvas.dataset.total, 10) || 1;
 const needsCover = canvas.dataset.needsCover === "1";
+
+let pdfDoc = null;
 
 async function postProgress() {
   const body = "bookId=" + encodeURIComponent(bookId) +
@@ -68,7 +83,13 @@ async function uploadCover() {
   } catch (e) {}
 }
 
-let pdfDoc = null;
+function availableSize() {
+  const headerH = document.querySelector(".reader-bar").getBoundingClientRect().height;
+  return {
+    width: Math.max(320, viewportEl.clientWidth - 32),
+    height: Math.max(320, window.innerHeight - headerH - 40),
+  };
+}
 
 async function renderPage() {
   try {
@@ -77,8 +98,18 @@ async function renderPage() {
     }
     const page = await pdfDoc.getPage(pageNumber);
     const base = page.getViewport({ scale: 1 });
-    const maxWidth = Math.min(window.innerWidth - 64, 1100);
-    const scale = Math.max(maxWidth, 320) / base.width;
+    const avail = availableSize();
+    const mode = zoomSelect.value;
+    const fitScale = Math.min(avail.width / base.width, avail.height / base.height);
+    let scale;
+    if (mode === "fit") {
+      scale = fitScale;
+    } else if (mode === "width") {
+      scale = avail.width / base.width;
+    } else {
+      // 百分比以「适应页」为基准，保证放大永远比默认更大。
+      scale = fitScale * ((parseFloat(mode) || 125) / 100);
+    }
     const viewport = page.getViewport({ scale: scale });
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
@@ -95,6 +126,7 @@ async function renderPage() {
   if (needsCover && pageNumber === 1) uploadCover();
 })();
 
+zoomSelect.addEventListener("change", renderPage);
 let resizeTimer = null;
 window.addEventListener("resize", function () {
   if (resizeTimer) clearTimeout(resizeTimer);

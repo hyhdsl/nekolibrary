@@ -354,9 +354,11 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 
 	// PDF 目前只有 pdf.js 一种可用渲染器；误选文本/EPUB 时强制回 pdf 并提示。
 	pdfOnlyToast := ""
-	if format == "pdf" && engine != "pdf" {
+	if format == "pdf" {
+		if setting != "auto" && setting != "pdf" {
+			pdfOnlyToast = s.t(r, i18n.WebPDFOnly)
+		}
 		engine = "pdf"
-		pdfOnlyToast = s.t(r, i18n.WebPDFOnly)
 	}
 
 	var content ChapterContent
@@ -368,7 +370,7 @@ func (s *Server) handleReader(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fallback := false
-	if setting == "epub" && !hasEPUB {
+	if format != "pdf" && setting == "epub" && !hasEPUB {
 		fallback = true
 	}
 	total := len(detail.Chapters)
