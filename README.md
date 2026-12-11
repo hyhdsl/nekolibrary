@@ -94,6 +94,14 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
 
+## 运行基线
+
+- **部署**：Debian 12.10（bookworm）+ Docker Compose；**开发**：Windows + Docker，同一套 compose
+- 宿主机不装 Go，构建与运维命令都在容器内执行
+- 生产目录：/opt/nekolibrary（代码与 compose）、/etc/nekolibrary（配置）、/var/lib/nekolibrary（数据库与备份）
+- 书库路径由用户指定，系统只读索引
+- 详细开发/部署说明见 private__docs/12-development.md（仓库外）
+
 ## 架构与边界
 
 ~~~text
