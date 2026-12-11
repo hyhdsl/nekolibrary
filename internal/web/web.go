@@ -124,6 +124,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /continue", s.handleContinuePage)
 	s.mux.HandleFunc("GET /admin", s.handleAdmin)
 	s.mux.HandleFunc("GET /covers/{id}", s.handleCover)
+	s.mux.HandleFunc("GET /books/{id}/file", s.handleBookFile)
 
 	s.mux.HandleFunc("GET /pub/{id}/manifest.json", s.handlePubManifest)
 	s.mux.HandleFunc("GET /pub/{id}/resource/{href...}", s.handlePubResource)

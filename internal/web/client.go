@@ -268,6 +268,34 @@ func (c *Client) GetBytes(ctx context.Context, token, path string) ([]byte, stri
 	return raw, resp.Header.Get("Content-Type"), nil
 }
 
+
+// BookFile 取原始文件字节流，调用方负责关闭。
+func (c *Client) BookFile(ctx context.Context, token string, bookID int64, format string) (*http.Response, error) {
+	path := fmt.Sprintf("/internal/books/%d/file?format=%s", bookID, url.QueryEscape(format))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		e := &APIError{Status: resp.StatusCode}
+		var payload struct {
+			Code string `json:"code"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&payload)
+		e.Code = payload.Code
+		resp.Body.Close()
+		return nil, e
+	}
+	return resp, nil
+}
+
 // Cover 取封面响应体，调用方负责关闭。
 func (c *Client) Cover(ctx context.Context, token string, bookID int64) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,

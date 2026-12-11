@@ -95,7 +95,9 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+	if ext := path.Ext(name); ext == ".mjs" || ext == ".js" {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	} else if ct := mime.TypeByExtension(ext); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -774,6 +776,38 @@ func stripSpaces(s string) string {
 		}
 		return r
 	}, s)
+}
+
+
+// handleBookFile 代理原始书籍文件（pdf.js 需要 range 请求）。
+func (s *Server) handleBookFile(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "pdf"
+	}
+	resp, err := s.client.BookFile(r.Context(), s.sessionToken(r), id, format)
+	if err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+	defer resp.Body.Close()
+
+	for _, h := range []string{"Content-Type", "Content-Length", "Accept-Ranges", "Last-Modified", "ETag"} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
 }
 
 func initialOf(title string) string {
