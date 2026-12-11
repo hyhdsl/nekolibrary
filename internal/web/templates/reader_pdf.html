@@ -84,10 +84,12 @@ async function uploadCover() {
 }
 
 function availableSize() {
+  // 扣除画布容器的上下内边距、状态文字与间距，保证「适应页」时整页不出现滚动条。
   const headerH = document.querySelector(".reader-bar").getBoundingClientRect().height;
+  const vh = Math.min(window.innerHeight - headerH, viewportEl.clientHeight || 0);
   return {
     width: Math.max(320, viewportEl.clientWidth - 32),
-    height: Math.max(320, window.innerHeight - headerH - 40),
+    height: Math.max(240, vh - 88),
   };
 }
 
