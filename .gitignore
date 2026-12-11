@@ -1,6 +1,7 @@
 # 本地环境与密钥
 .env
 /var/
+var/
 *.db
 *.sqlite
 *.sqlite3

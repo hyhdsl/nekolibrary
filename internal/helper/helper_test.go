@@ -28,6 +28,7 @@ func newHelper(t *testing.T) (*Server, *core.Service, string) {
 		Driver:      "sqlite",
 		Path:        filepath.Join(t.TempDir(), "helper.db"),
 		LibraryRoot: root,
+		DataDir:     filepath.Join(t.TempDir(), "data"),
 	})
 	if err != nil {
 		t.Fatalf("打开 core: %v", err)
