@@ -55,17 +55,9 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusBadGateway, err)
 		return
 	}
-	books, _ := s.client.AdminBooks(r.Context(), s.sessionToken(r))
-	if len(books) > 6 {
-		books = books[:6]
-	}
-	for i := range books {
-		books[i].Description = humanBytes(books[i].Bytes)
-	}
 	s.renderAdminPage(w, r, "admin_overview", "overview", "web.admin.nav.overview", map[string]any{
 		"Stats":      stats,
 		"TotalBytes": humanBytes(stats.TotalBytes),
-		"Books":      books,
 	})
 }
 
@@ -97,9 +89,11 @@ func (s *Server) handleAdminScanSubmit(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusBadGateway, err)
 		return
 	}
-	target := fmt.Sprintf("/admin/scan?done=1&scanned=%d&imported=%d&updated=%d&skipped=%d&dup=%d&failed=%d",
-		res.Scanned, res.Imported, res.Updated, res.SkippedUnchanged, res.SkippedDuplicate, res.Failed)
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	s.renderAdminPage(w, r, "admin_scan", "scan", "web.admin.nav.scan", map[string]any{
+		"Root": root,
+		"Done": true,
+		"Res":  res,
+	})
 }
 
 func (s *Server) handleAdminUsersPage(w http.ResponseWriter, r *http.Request) {
@@ -121,45 +115,29 @@ func (s *Server) handleAdminUsersPage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleAdminUserRole(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminUserSave(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.adminGuard(w, r); !ok {
 		return
 	}
 	_ = r.ParseForm()
 	username := r.PathValue("username")
+	if username == "admin" {
+		s.renderError(w, r, http.StatusForbidden, &APIError{Status: http.StatusForbidden, Code: "builtin_admin_locked"})
+		return
+	}
 	role := r.PostFormValue("role")
-	if _, err := s.client.AdminUpdateUser(r.Context(), s.sessionToken(r), username, &role, nil); err != nil {
-		s.renderError(w, r, http.StatusBadGateway, err)
-		return
-	}
-	http.Redirect(w, r, "/admin/users?saved=1", http.StatusSeeOther)
-}
-
-func (s *Server) handleAdminUserActive(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.adminGuard(w, r); !ok {
-		return
-	}
-	_ = r.ParseForm()
-	username := r.PathValue("username")
 	active := r.PostFormValue("active") == "1"
-	if _, err := s.client.AdminUpdateUser(r.Context(), s.sessionToken(r), username, nil, &active); err != nil {
+	if _, err := s.client.AdminUpdateUser(r.Context(), s.sessionToken(r), username, &role, &active); err != nil {
 		s.renderError(w, r, http.StatusBadGateway, err)
 		return
+	}
+	if pw := r.PostFormValue("password"); pw != "" {
+		if err := s.client.AdminResetPassword(r.Context(), s.sessionToken(r), username, pw); err != nil {
+			s.renderError(w, r, http.StatusBadGateway, err)
+			return
+		}
 	}
 	http.Redirect(w, r, "/admin/users?saved=1", http.StatusSeeOther)
-}
-
-func (s *Server) handleAdminUserPassword(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.adminGuard(w, r); !ok {
-		return
-	}
-	_ = r.ParseForm()
-	username := r.PathValue("username")
-	if err := s.client.AdminResetPassword(r.Context(), s.sessionToken(r), username, r.PostFormValue("password")); err != nil {
-		s.renderError(w, r, http.StatusBadGateway, err)
-		return
-	}
-	http.Redirect(w, r, "/admin/users?pw=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleAdminBooksPage(w http.ResponseWriter, r *http.Request) {
@@ -169,7 +147,7 @@ func (s *Server) handleAdminBooksPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range books {
-		books[i].Description = humanBytes(books[i].Bytes)
+		books[i].Size = humanBytes(books[i].Bytes)
 	}
 	toast := ""
 	if r.URL.Query().Get("saved") == "1" {

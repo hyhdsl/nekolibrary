@@ -40,6 +40,7 @@ type AdminBook struct {
 	Formats     []string `json:"formats"`
 	Chapters    int      `json:"chapters"`
 	Bytes       int64    `json:"bytes"`
+	Size        string   `json:"-"`
 }
 
 // ScanResult 是书库扫描结果。
@@ -54,6 +55,15 @@ type ScanResult struct {
 		Path    string `json:"path"`
 		Message string `json:"message"`
 	} `json:"errors"`
+	Items []ScanItem `json:"items"`
+}
+
+// ScanItem 是扫描结果里的单个文件。
+type ScanItem struct {
+	Path   string `json:"path"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	BookID int64  `json:"bookId"`
 }
 
 func (c *Client) AdminStats(ctx context.Context, token string) (AdminStats, error) {

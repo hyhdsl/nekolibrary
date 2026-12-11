@@ -13,32 +13,16 @@
     <tbody>
     {{range .Users}}
       <tr>
-        <td>{{.Username}}</td>
-        <td>
-          <form method="post" action="/admin/users/{{.Username}}/role" class="inline">
-            <select name="role" onchange="this.form.submit()">
-              <option value="user"{{if eq .Role "user"}} selected{{end}}>{{t "web.admin.users.role.user"}}</option>
-              <option value="admin"{{if eq .Role "admin"}} selected{{end}}>{{t "web.admin.users.role.admin"}}</option>
-            </select>
-          </form>
-        </td>
+        <td>{{.Username}}{{if eq .Username "admin"}} <span class="badge">{{t "web.admin.users.builtin"}}</span>{{end}}</td>
+        <td>{{if eq .Role "admin"}}{{t "web.admin.users.role.admin"}}{{else}}{{t "web.admin.users.role.user"}}{{end}}</td>
         <td>{{if .Active}}{{t "web.admin.users.enabled"}}{{else}}{{t "web.admin.users.disabled"}}{{end}}</td>
         <td class="admin-actions">
-          {{if .Active}}
-          <form method="post" action="/admin/users/{{.Username}}/active" data-confirm="{{t "web.admin.users.disableConfirm"}}">
-            <input type="hidden" name="active" value="0">
-            <button class="btn small danger" type="submit">{{t "web.admin.users.disable"}}</button>
-          </form>
+          {{if eq .Username "admin"}}
+          <span class="muted">{{t "web.admin.users.locked"}}</span>
           {{else}}
-          <form method="post" action="/admin/users/{{.Username}}/active">
-            <input type="hidden" name="active" value="1">
-            <button class="btn small" type="submit">{{t "web.admin.users.enable"}}</button>
-          </form>
+          <button type="button" class="btn small" data-user-edit
+            data-username="{{.Username}}" data-role="{{.Role}}" data-active="{{if .Active}}1{{else}}0{{end}}">{{t "web.admin.users.edit"}}</button>
           {{end}}
-          <form method="post" action="/admin/users/{{.Username}}/password" class="admin-form compact">
-            <input type="password" name="password" minlength="8" placeholder="{{t "web.admin.users.newPassword"}}" required>
-            <button class="btn small" type="submit">{{t "web.admin.users.reset"}}</button>
-          </form>
         </td>
       </tr>
     {{end}}
@@ -46,4 +30,40 @@
   </table>
 </main>
 </div>
+
+<dialog id="user-dialog" class="modal">
+  <h2>{{t "web.admin.users.edit"}}</h2>
+  <form method="post" id="user-form" class="admin-form compact">
+    <label>{{t "web.admin.users.col.role"}}
+      <select id="uf-role" name="role">
+        <option value="user">{{t "web.admin.users.role.user"}}</option>
+        <option value="admin">{{t "web.admin.users.role.admin"}}</option>
+      </select>
+    </label>
+    <label class="checkbox"><input type="checkbox" id="uf-active" name="active" value="1"> {{t "web.admin.users.col.status"}}</label>
+    <label>{{t "web.admin.users.newPassword"}}<input type="password" id="uf-password" name="password" minlength="8"></label>
+    <div class="modal-actions">
+      <button type="button" class="text-btn" data-close>{{t "web.admin.cancel"}}</button>
+      <button class="btn" type="submit">{{t "web.admin.books.save"}}</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("user-dialog");
+  document.querySelectorAll("[data-user-edit]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var d = btn.dataset;
+      document.getElementById("user-form").action = "/admin/users/" + encodeURIComponent(d.username);
+      document.getElementById("uf-role").value = d.role;
+      document.getElementById("uf-active").checked = d.active === "1";
+      document.getElementById("uf-password").value = "";
+      dialog.showModal();
+    });
+  });
+  document.querySelectorAll("[data-close]").forEach(function (b) {
+    b.addEventListener("click", function () { dialog.close(); });
+  });
+})();
+</script>
 {{end}}

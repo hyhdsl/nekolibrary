@@ -35,6 +35,16 @@ func main() {
 	}
 	defer func() { _ = svc.Close() }()
 
+	if pw, action, bootErr := svc.EnsureBuiltinAdmin(context.Background()); bootErr != nil {
+		log.Printf("helper: ensure builtin admin: %v", bootErr)
+	} else if action != "" {
+		if pw != "" {
+			log.Printf("nekolibrary: %s; username=admin password=%s (change it with the CLI)", action, pw)
+		} else {
+			log.Printf("nekolibrary: %s", action)
+		}
+	}
+
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           helper.New(svc).Handler(),

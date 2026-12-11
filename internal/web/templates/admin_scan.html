@@ -13,13 +13,37 @@
   {{if .Done}}
   <div class="admin-result">
     <h2>{{t "web.admin.scan.result"}}</h2>
-    <ul>
-      <li>{{t "web.admin.scan.scanned"}}: {{.Res.Scanned}}</li>
-      <li>{{t "web.admin.scan.imported"}}: {{.Res.Imported}}</li>
-      <li>{{t "web.admin.scan.updated"}}: {{.Res.Updated}}</li>
-      <li>{{t "web.admin.scan.skipped"}}: {{.Res.SkippedUnchanged}}</li>
-      <li>{{t "web.admin.scan.failed"}}: {{.Res.Failed}}</li>
-    </ul>
+    <p class="muted">
+      {{t "web.admin.scan.scanned"}} {{.Res.Scanned}} ·
+      {{t "web.admin.scan.imported"}} {{.Res.Imported}} ·
+      {{t "web.admin.scan.updated"}} {{.Res.Updated}} ·
+      {{t "web.admin.scan.skipped"}} {{.Res.SkippedUnchanged}} ·
+      {{t "web.admin.scan.failed"}} {{.Res.Failed}}
+    </p>
+    {{if .Res.Items}}
+    <table class="admin-table">
+      <thead><tr>
+        <th>{{t "web.admin.scan.col.path"}}</th>
+        <th>{{t "web.admin.scan.col.title"}}</th>
+        <th>{{t "web.admin.scan.col.status"}}</th>
+      </tr></thead>
+      <tbody>
+      {{range .Res.Items}}
+        <tr>
+          <td class="path">{{.Path}}</td>
+          <td>{{if .BookID}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+          <td>
+            {{if eq .Status "imported"}}{{t "web.admin.scan.st.imported"}}
+            {{else if eq .Status "updated"}}{{t "web.admin.scan.st.updated"}}
+            {{else if eq .Status "skipped"}}{{t "web.admin.scan.st.skipped"}}
+            {{else if eq .Status "duplicate"}}{{t "web.admin.scan.st.duplicate"}}
+            {{else}}{{t "web.admin.scan.st.failed"}}{{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{end}}
   </div>
   {{end}}
 </main>

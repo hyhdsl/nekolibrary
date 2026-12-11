@@ -199,6 +199,16 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request, user core.Us
 		return
 	}
 
+	items := make([]map[string]any, 0, len(report.Items))
+	for _, it := range report.Items {
+		items = append(items, map[string]any{
+			"path":   it.Path,
+			"title":  it.Title,
+			"status": it.Status,
+			"bookId": it.BookID,
+		})
+	}
+
 	errs := make([]map[string]any, 0, len(report.Errors))
 	for _, e := range report.Errors {
 		errs = append(errs, map[string]any{"path": e.Path, "message": e.Err.Error()})
@@ -211,6 +221,7 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request, user core.Us
 		"skippedUnchanged": report.SkippedUnchanged,
 		"skippedDuplicate": report.SkippedDuplicate,
 		"failed":           report.Failed,
+		"items":            items,
 		"errors":           errs,
 	})
 }

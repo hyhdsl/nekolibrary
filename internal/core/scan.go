@@ -39,6 +39,19 @@ type ScanReport struct {
 	SkippedDuplicate int
 	Failed           int
 	Errors           []ScanError
+	Items            []ScanItem
+}
+
+// ScanItem 是单个文件在本次扫描里的结果。
+type ScanItem struct {
+	Path   string
+	Title  string
+	Status string
+	BookID int64
+}
+
+func (r *ScanReport) addItem(path, title, status string, bookID int64) {
+	r.Items = append(r.Items, ScanItem{Path: path, Title: title, Status: status, BookID: bookID})
 }
 
 // scanLibrary 编排「遍历文件 → 解析 → 落库」。
@@ -78,6 +91,7 @@ func scanLibrary(ctx context.Context, st *store.Store, opts ScanOptions) (ScanRe
 		if err := importFile(ctx, st, root, p, format, opts.DryRun, &report); err != nil {
 			report.Failed++
 			report.Errors = append(report.Errors, ScanError{Path: p, Err: err})
+			report.addItem(relTo(root, p), "", "failed", 0)
 		}
 		return nil
 	})
@@ -85,6 +99,13 @@ func scanLibrary(ctx context.Context, st *store.Store, opts ScanOptions) (ScanRe
 		return report, fmt.Errorf("core: walk library: %w", walkErr)
 	}
 	return report, nil
+}
+
+func relTo(root, p string) string {
+	if rel, err := filepath.Rel(root, p); err == nil {
+		return filepath.ToSlash(rel)
+	}
+	return p
 }
 
 func importFile(ctx context.Context, st *store.Store, root, fullPath, format string,
@@ -108,7 +129,12 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 	}
 
 	if found && existing.SizeBytes == size && existing.FileMTime == mtime {
+		title := existing.OriginalName
+		if book, err := st.GetBook(ctx, existing.BookID); err == nil {
+			title = book.Title
+		}
 		report.SkippedUnchanged++
+		report.addItem(rel, title, "skipped", existing.BookID)
 		return nil
 	}
 
@@ -127,6 +153,11 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 			}
 		}
 		report.Updated++
+		title := existing.OriginalName
+		if book, err := st.GetBook(ctx, existing.BookID); err == nil {
+			title = book.Title
+		}
+		report.addItem(rel, title, "updated", existing.BookID)
 		return nil
 	}
 
@@ -134,6 +165,7 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 	if !found {
 		if _, err := st.FindBookFileByHash(ctx, sum); err == nil {
 			report.SkippedDuplicate++
+			report.addItem(rel, "", "duplicate", 0)
 			return nil
 		} else if !errors.Is(err, store.ErrBookFileNotFound) {
 			return err
@@ -177,8 +209,10 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 	if dryRun {
 		if found {
 			report.Updated++
+			report.addItem(rel, title, "updated", existing.BookID)
 		} else {
 			report.Imported++
+			report.addItem(rel, title, "imported", 0)
 		}
 		return nil
 	}
@@ -214,6 +248,7 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 			return err
 		}
 		report.Updated++
+		report.addItem(rel, book.Title, "updated", existing.BookID)
 		return nil
 	}
 
@@ -250,5 +285,6 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		return err
 	}
 	report.Imported++
+	report.addItem(rel, title, "imported", bookID)
 	return nil
 }

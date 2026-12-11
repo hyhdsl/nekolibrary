@@ -33,6 +33,10 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request, user c
 
 func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request, user core.User) {
 	username := r.PathValue("username")
+	if username == "admin" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"code": "builtin_admin_locked", "message": "builtin admin cannot be modified"})
+		return
+	}
 	var body struct {
 		Role   *string `json:"role"`
 		Active *bool   `json:"active"`
@@ -67,6 +71,10 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request, u
 
 func (s *Server) handleAdminResetPassword(w http.ResponseWriter, r *http.Request, user core.User) {
 	username := r.PathValue("username")
+	if username == "admin" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"code": "builtin_admin_locked", "message": "builtin admin cannot be modified"})
+		return
+	}
 	var body struct {
 		Password string `json:"password"`
 	}
