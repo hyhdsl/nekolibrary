@@ -197,7 +197,7 @@ func (s *Server) handleBooks(w http.ResponseWriter, r *http.Request) {
 
 	progress := map[int64]int{}
 	for _, it := range cont {
-		progress[it.Book.ID] = int(it.Progress.Percent)
+		progress[it.Book.ID] = percentOf(it.Progress)
 	}
 
 	items := make([]map[string]any, 0, len(books))
@@ -226,7 +226,7 @@ func (s *Server) handleBooks(w http.ResponseWriter, r *http.Request) {
 			"Title":        it.Book.Title,
 			"BookID":       it.Book.ID,
 			"ChapterID":    chapter,
-			"PercentLabel": s.t(r, i18n.WebShelfRead, int(it.Progress.Percent)),
+			"PercentLabel": s.t(r, i18n.WebShelfRead, percentOf(it.Progress)),
 		})
 	}
 
@@ -669,6 +669,17 @@ func absolutizeManifest(raw []byte, origin, prefix string) ([]byte, error) {
 		"type": "application/webpub+json",
 	}}
 	return json.Marshal(doc)
+}
+
+// percentOf 把千分比转成 0-100 的整数百分比。
+func percentOf(p Progress) int {
+	if p.PercentPermille <= 0 {
+		return 0
+	}
+	if p.PercentPermille >= 1000 {
+		return 100
+	}
+	return (p.PercentPermille + 5) / 10
 }
 
 func initialOf(title string) string {
