@@ -23,14 +23,14 @@
     {{if .Res.Items}}
     <table class="admin-table">
       <thead><tr>
-        <th>{{t "web.admin.scan.col.path"}}</th>
+        <th class="col-tier3">{{t "web.admin.scan.col.path"}}</th>
         <th>{{t "web.admin.scan.col.title"}}</th>
         <th>{{t "web.admin.scan.col.status"}}</th>
       </tr></thead>
       <tbody>
       {{range .Res.Items}}
         <tr>
-          <td class="path">{{.Path}}</td>
+          <td class="path col-tier3">{{.Path}}</td>
           <td>{{if .BookID}}<a href="/books/{{.BookID}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
           <td>
             {{if eq .Status "imported"}}{{t "web.admin.scan.st.imported"}}

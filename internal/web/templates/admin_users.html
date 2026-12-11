@@ -7,7 +7,7 @@
     <thead><tr>
       <th>{{t "web.admin.users.col.username"}}</th>
       <th>{{t "web.admin.users.col.role"}}</th>
-      <th>{{t "web.admin.users.col.status"}}</th>
+      <th class="col-tier3">{{t "web.admin.users.col.status"}}</th>
       <th>{{t "web.admin.users.col.actions"}}</th>
     </tr></thead>
     <tbody>
@@ -15,7 +15,7 @@
       <tr>
         <td>{{.Username}}{{if eq .Username "admin"}} <span class="badge">{{t "web.admin.users.builtin"}}</span>{{end}}</td>
         <td>{{if eq .Role "admin"}}{{t "web.admin.users.role.admin"}}{{else}}{{t "web.admin.users.role.user"}}{{end}}</td>
-        <td>{{if .Active}}{{t "web.admin.users.enabled"}}{{else}}{{t "web.admin.users.disabled"}}{{end}}</td>
+        <td class="col-tier3">{{if .Active}}{{t "web.admin.users.enabled"}}{{else}}{{t "web.admin.users.disabled"}}{{end}}</td>
         <td class="admin-actions">
           {{if eq .Username "admin"}}
           <span class="muted">{{t "web.admin.users.locked"}}</span>
