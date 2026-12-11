@@ -31,6 +31,17 @@ scripts/dev go run ./cmd/nekolibrary settings set demo.theme dark
 
 ## CLI
 
+两种形态：不带参数进入 diskpart 式交互 shell；带参数当一次性命令执行后退出。参数统一 -flag。
+
+~~~text
+nekolibrary                    # nekolibrary> 交互 shell
+nekolibrary books list         # 一次性命令
+~~~
+
+交互 shell 内建：help（按组）、exit/quit、clear、ls [book-id]、use root <path>、use db sqlite|mysql [path|dsn]、history [n]。
+
+### 一次性命令
+
 ~~~text
 nekolibrary version                    打印版本
 nekolibrary migrate                    执行数据库迁移（幂等）
@@ -40,6 +51,19 @@ nekolibrary settings get <name>
 nekolibrary settings set <name> <value>
 nekolibrary settings del <name>
 ~~~
+
+### 交互 shell
+
+~~~text
+nekolibrary
+nekolibrary> help
+nekolibrary> use root D:/books
+nekolibrary> library scan
+nekolibrary> ls
+nekolibrary> exit
+~~~
+
+命令历史写入 ~/.nekolibrary_history；use 会重建数据库连接。
 
 ## 常用命令
 

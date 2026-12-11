@@ -48,6 +48,8 @@ func TestDependencyDirection(t *testing.T) {
 		{"../store", []string{"internal/library", "internal/core"}},
 		// CLI 只经 core，不直接摸 store 与 library
 		{"../../cmd/nekolibrary", []string{"internal/store", "internal/library"}},
+		// 命令行实现层同样只经 core
+		{"../cli", []string{"internal/store", "internal/library"}},
 	}
 
 	for _, c := range cases {
