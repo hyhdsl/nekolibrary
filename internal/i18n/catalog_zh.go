@@ -86,6 +86,7 @@ var catalogZH = map[string]string{
 	WebReaderPrev:   "← 上一章",
 	WebReaderNext:   "下一章 →",
 	WebReaderPos:    "第 %d / %d 章",
+	WebReaderPagePos: "第 %d / %d 页",
 	WebReaderEmpty:  "这一章没有内容。",
 	WebReaderMark:   "标记读到本章",
 	WebMeTitle:      "我的",

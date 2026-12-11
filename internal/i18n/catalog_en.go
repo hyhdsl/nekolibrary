@@ -86,6 +86,7 @@ var catalogEN = map[string]string{
 	WebReaderPrev:   "Previous",
 	WebReaderNext:   "Next",
 	WebReaderPos:    "Chapter %d of %d",
+	WebReaderPagePos: "Page %d of %d",
 	WebReaderEmpty:  "This chapter is empty.",
 	WebReaderMark:   "Mark read to here",
 	WebMeTitle:      "Profile",

@@ -156,6 +156,7 @@ const (
 	WebReaderPrev   = "web.reader.prev"
 	WebReaderNext   = "web.reader.next"
 	WebReaderPos    = "web.reader.pos"
+	WebReaderPagePos = "web.reader.pagepos"
 	WebReaderEmpty  = "web.reader.empty"
 	WebReaderMark   = "web.reader.mark"
 	WebMeTitle      = "web.me.title"

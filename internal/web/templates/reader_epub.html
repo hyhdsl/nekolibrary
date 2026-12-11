@@ -1,7 +1,7 @@
 {{define "content"}}
 <header class="reader-bar">
   <a class="back" href="/books/{{.Book.ID}}">{{t "web.book.back"}}</a>
-  <span class="reader-pos muted">{{t "web.reader.pos" .Position .Total}}</span>
+  <span class="reader-pos muted">{{t "web.reader.pagepos" .Position .Total}}</span>
   <div class="reader-meta">
     <button type="button" class="text-btn font-btn" data-font="dec" title="{{t "web.font.smaller"}}">A−</button>
     <button type="button" class="text-btn font-btn" data-font="inc" title="{{t "web.font.larger"}}">A＋</button>

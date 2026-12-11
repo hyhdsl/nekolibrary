@@ -10,7 +10,7 @@
     {{if .FirstChapter}}<a class="btn-primary" href="/read/{{.Book.ID}}/{{.FirstChapter}}">{{t "web.book.read"}}</a>{{end}}
   </div>
 </section>
-<h2>{{t "web.book.chaps"}}</h2>
+<h2>{{t "web.book.chapters"}}</h2>
 {{if .Chapters}}
 <ol class="chapters">
   {{range .Chapters}}
@@ -18,6 +18,6 @@
   {{end}}
 </ol>
 {{else}}
-<p class="muted">{{t "web.book.no_chaps"}}</p>
+<p class="muted">{{t "web.book.no_chapters"}}</p>
 {{end}}
 {{end}}
