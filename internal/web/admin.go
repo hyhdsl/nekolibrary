@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 
 	"github.com/hyhdsl/nekolibrary/internal/i18n"
@@ -62,8 +61,15 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminScanPage(w http.ResponseWriter, r *http.Request) {
+	root, configRoot, _ := s.client.AdminRoot(r.Context(), s.sessionToken(r))
+	toast := ""
+	if r.URL.Query().Get("saved") == "1" {
+		toast = s.t(r, "web.admin.saved")
+	}
 	data := map[string]any{
-		"Root": os.Getenv("LIBRARY_ROOT"),
+		"Root":       root,
+		"ConfigRoot": configRoot,
+		"Toast":      toast,
 		"Done": r.URL.Query().Get("done") == "1",
 		"Res": ScanResult{
 			Scanned:          queryInt(r, "scanned"),
@@ -82,18 +88,31 @@ func (s *Server) handleAdminScanSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	root := r.PostFormValue("root")
 	dryRun := r.PostFormValue("dryRun") != ""
-	res, err := s.client.Scan(r.Context(), s.sessionToken(r), root, dryRun)
+	res, err := s.client.Scan(r.Context(), s.sessionToken(r), "", dryRun)
 	if err != nil {
 		s.renderError(w, r, http.StatusBadGateway, err)
 		return
 	}
+	root, configRoot, _ := s.client.AdminRoot(r.Context(), s.sessionToken(r))
 	s.renderAdminPage(w, r, "admin_scan", "scan", "web.admin.nav.scan", map[string]any{
-		"Root": root,
-		"Done": true,
-		"Res":  res,
+		"Root":       root,
+		"ConfigRoot": configRoot,
+		"Done":       true,
+		"Res":        res,
 	})
+}
+
+func (s *Server) handleAdminSetRoot(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminGuard(w, r); !ok {
+		return
+	}
+	_ = r.ParseForm()
+	if _, err := s.client.SetAdminRoot(r.Context(), s.sessionToken(r), r.PostFormValue("root")); err != nil {
+		s.renderError(w, r, http.StatusBadGateway, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/scan?saved=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleAdminUsersPage(w http.ResponseWriter, r *http.Request) {

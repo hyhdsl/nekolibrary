@@ -3,13 +3,21 @@
 {{template "adminnav" .}}
 <main class="admin-main">
   <h1>{{t "web.admin.nav.scan"}}</h1>
+
+  <div class="admin-root">
+    <div>
+      <span class="muted">{{t "web.admin.scan.root"}}</span>
+      <div class="admin-root-path">{{.Root}}</div>
+      <span class="muted small">{{t "web.admin.scan.rootConfig"}}{{.ConfigRoot}}</span>
+    </div>
+    <button type="button" class="btn ghost small" id="root-edit">{{t "web.admin.scan.changeRoot"}}</button>
+  </div>
+
   <form method="post" action="/admin/scan" class="admin-form">
-    <label>{{t "web.admin.scan.root"}}
-      <input type="text" name="root" value="{{.Root}}" placeholder="{{.Root}}">
-    </label>
     <label class="checkbox"><input type="checkbox" name="dryRun"><span>{{t "web.admin.scan.dryrun"}}</span></label>
     <button class="btn" type="submit">{{t "web.admin.scan.start"}}</button>
   </form>
+
   {{if .Done}}
   <div class="admin-result">
     <h2>{{t "web.admin.scan.result"}}</h2>
@@ -48,4 +56,23 @@
   {{end}}
 </main>
 </div>
+
+<dialog id="root-dialog" class="modal">
+  <h2>{{t "web.admin.scan.changeRoot"}}</h2>
+  <form method="post" action="/admin/settings/root" class="admin-form compact">
+    <label>{{t "web.admin.scan.root"}}<input type="text" name="root" id="root-input" value="{{.Root}}"></label>
+    <p class="muted small">{{t "web.admin.scan.rootHint"}}</p>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="root-cancel">{{t "web.admin.cancel"}}</button>
+      <button class="btn" type="submit">{{t "web.admin.confirm"}}</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("root-dialog");
+  document.getElementById("root-edit").addEventListener("click", function () { dialog.showModal(); });
+  document.getElementById("root-cancel").addEventListener("click", function () { dialog.close(); });
+})();
+</script>
 {{end}}

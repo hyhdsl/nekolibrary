@@ -7,6 +7,34 @@ import (
 	"github.com/hyhdsl/nekolibrary/internal/core"
 )
 
+
+// handleAdminGetRoot 读取生效的书库根目录与启动默认值。
+func (s *Server) handleAdminGetRoot(w http.ResponseWriter, r *http.Request, user core.User) {
+	root, err := s.svc.LibraryRootPath(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"root": root, "configRoot": s.svc.ConfigRoot()})
+}
+
+// handleAdminSetRoot 保存书库根目录。
+func (s *Server) handleAdminSetRoot(w http.ResponseWriter, r *http.Request, user core.User) {
+	var body struct {
+		Root string `json:"root"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"message": "invalid body"})
+		return
+	}
+	root, err := s.svc.SetLibraryRootPath(r.Context(), core.ActorFromUser(user), body.Root)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"root": root})
+}
+
 func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request, user core.User) {
 	stats, err := s.svc.AdminStats(r.Context(), core.ActorFromUser(user))
 	if err != nil {

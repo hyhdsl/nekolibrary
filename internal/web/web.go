@@ -126,6 +126,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /admin", s.handleAdminOverview)
 	s.mux.HandleFunc("GET /admin/scan", s.handleAdminScanPage)
 	s.mux.HandleFunc("POST /admin/scan", s.handleAdminScanSubmit)
+	s.mux.HandleFunc("POST /admin/settings/root", s.handleAdminSetRoot)
 	s.mux.HandleFunc("GET /admin/books", s.handleAdminBooksPage)
 	s.mux.HandleFunc("POST /admin/books/{id}", s.handleAdminBookSave)
 	s.mux.HandleFunc("POST /admin/books/{id}/delete", s.handleAdminBookDelete)

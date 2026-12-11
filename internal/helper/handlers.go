@@ -3,6 +3,7 @@ package helper
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hyhdsl/nekolibrary/internal/core"
@@ -193,7 +194,11 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request, user core.Us
 		return
 	}
 
-	report, err := s.svc.Scan(r.Context(), core.ActorFromUser(user), bodyString(body, "root"), bodyBool(body, "dryRun"))
+	root := bodyString(body, "root")
+	if strings.TrimSpace(root) == "" {
+		root, _ = s.svc.LibraryRootPath(r.Context())
+	}
+	report, err := s.svc.Scan(r.Context(), core.ActorFromUser(user), root, bodyBool(body, "dryRun"))
 	if err != nil {
 		writeError(w, err)
 		return

@@ -214,3 +214,6 @@ label.checkbox span { white-space: nowrap; }
 .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--container); border: 1px solid var(--outline); color: var(--ink-variant); vertical-align: middle; }
 .admin-table td.path { font-family: ui-monospace, monospace; font-size: 12px; color: var(--ink-variant); word-break: break-all; }
 .admin-placeholder { max-width: 640px; margin: 80px auto; padding: 0 24px; }
+.admin-root { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--container); border: 1px solid var(--outline); border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; }
+.admin-root-path { font-family: ui-monospace, monospace; font-size: 14px; margin: 4px 0; word-break: break-all; }
+.small { font-size: 12px; }

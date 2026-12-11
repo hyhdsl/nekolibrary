@@ -66,6 +66,26 @@ type ScanItem struct {
 	BookID int64  `json:"bookId"`
 }
 
+
+// AdminRoot 读取书库根目录与启动默认值。
+func (c *Client) AdminRoot(ctx context.Context, token string) (root, configRoot string, err error) {
+	var out struct {
+		Root       string `json:"root"`
+		ConfigRoot string `json:"configRoot"`
+	}
+	err = c.do(ctx, http.MethodGet, "/internal/admin/settings/root", token, nil, &out)
+	return out.Root, out.ConfigRoot, err
+}
+
+// SetAdminRoot 保存书库根目录。
+func (c *Client) SetAdminRoot(ctx context.Context, token, root string) (string, error) {
+	var out struct {
+		Root string `json:"root"`
+	}
+	err := c.do(ctx, http.MethodPut, "/internal/admin/settings/root", token, map[string]string{"root": root}, &out)
+	return out.Root, err
+}
+
 func (c *Client) AdminStats(ctx context.Context, token string) (AdminStats, error) {
 	var out AdminStats
 	err := c.do(ctx, http.MethodGet, "/internal/admin/stats", token, nil, &out)

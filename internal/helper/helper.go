@@ -61,6 +61,8 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /internal/books/{id}/cover", s.auth(s.handleBookCover))
 	s.mux.Handle("GET /internal/books/{id}/file", s.auth(s.handleBookFile))
 	s.mux.Handle("GET /internal/admin/stats", s.auth(s.handleAdminStats))
+	s.mux.Handle("GET /internal/admin/settings/root", s.auth(s.handleAdminGetRoot))
+	s.mux.Handle("PUT /internal/admin/settings/root", s.auth(s.handleAdminSetRoot))
 	s.mux.Handle("GET /internal/admin/users", s.auth(s.handleAdminUsers))
 	s.mux.Handle("PATCH /internal/admin/users/{username}", s.auth(s.handleAdminUpdateUser))
 	s.mux.Handle("POST /internal/admin/users/{username}/reset-password", s.auth(s.handleAdminResetPassword))
