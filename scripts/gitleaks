@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 用 docker 跑 gitleaks：默认扫全仓库历史，--staged 只扫暂存区（pre-commit 用）。
+#
+#   scripts/gitleaks            # 全量
+#   scripts/gitleaks --staged   # 暂存区
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+image="zricethezav/gitleaks:latest"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "需要 docker 才能跑 gitleaks" >&2
+  exit 1
+fi
+
+# Windows 下 MSYS 的 /e/... 路径 docker 不认，转成盘符路径
+host_root="$PWD"
+if command -v cygpath >/dev/null 2>&1; then
+  host_root="$(cygpath -w "$PWD")"
+fi
+
+if [ "$#" -gt 0 ] && [ "$1" = "--staged" ]; then
+  exec docker run --rm -v "$host_root:/repo" -w /repo "$image" \
+    git --staged . --config /repo/.gitleaks.toml --no-banner
+fi
+
+exec docker run --rm -v "$host_root:/repo" -w /repo "$image" \
+  git . --config /repo/.gitleaks.toml --no-banner

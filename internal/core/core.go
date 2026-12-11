@@ -53,14 +53,14 @@ func (s *Service) Store() *store.Store { return s.store }
 func (s *Service) LibraryRoot() string { return s.root }
 
 // Scan 索引书库；未指定根目录时使用 Service 配置的根目录。
-func (s *Service) Scan(ctx context.Context, root string, dryRun bool) (library.ScanReport, error) {
+func (s *Service) Scan(ctx context.Context, root string, dryRun bool) (ScanReport, error) {
 	if root == "" {
 		root = s.root
 	}
 	if strings.TrimSpace(root) == "" {
-		return library.ScanReport{}, errors.New("core: 未配置书库根目录")
+		return ScanReport{}, errors.New("core: 未配置书库根目录")
 	}
-	return library.Scan(ctx, s.store, library.ScanOptions{Root: root, DryRun: dryRun})
+	return scanLibrary(ctx, s.store, ScanOptions{Root: root, DryRun: dryRun})
 }
 
 // BookDetail 是书目详情：书 + 文件 + 章节。

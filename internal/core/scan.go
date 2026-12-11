@@ -1,4 +1,4 @@
-package library
+package core
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/hyhdsl/nekolibrary/internal/contenthash"
+	"github.com/hyhdsl/nekolibrary/internal/library"
 	"github.com/hyhdsl/nekolibrary/internal/store"
 )
 
@@ -40,19 +41,19 @@ type ScanReport struct {
 	Errors           []ScanError
 }
 
-// Scan 递归索引书库根目录下的书籍文件。
+// scanLibrary 编排「遍历文件 → 解析 → 落库」。
 //
-// 只读用户文件，不做复制或移动；路径以根目录为基准存入 book_files.path。
-func Scan(ctx context.Context, st *store.Store, opts ScanOptions) (ScanReport, error) {
+// 放在 core 而不是 library：解析层保持纯粹，不做持久化。
+func scanLibrary(ctx context.Context, st *store.Store, opts ScanOptions) (ScanReport, error) {
 	var report ScanReport
 
 	root := filepath.Clean(opts.Root)
 	info, err := os.Stat(root)
 	if err != nil {
-		return report, fmt.Errorf("library: 书库根目录不可用: %w", err)
+		return report, fmt.Errorf("core: 书库根目录不可用: %w", err)
 	}
 	if !info.IsDir() {
-		return report, fmt.Errorf("library: 书库根目录不是目录: %s", root)
+		return report, fmt.Errorf("core: 书库根目录不是目录: %s", root)
 	}
 
 	walkErr := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -68,7 +69,7 @@ func Scan(ctx context.Context, st *store.Store, opts ScanOptions) (ScanReport, e
 			return nil
 		}
 
-		format := DetectFormat(p)
+		format := library.DetectFormat(p)
 		if format == "" {
 			return nil
 		}
@@ -81,7 +82,7 @@ func Scan(ctx context.Context, st *store.Store, opts ScanOptions) (ScanReport, e
 		return nil
 	})
 	if walkErr != nil {
-		return report, fmt.Errorf("library: 遍历书库失败: %w", walkErr)
+		return report, fmt.Errorf("core: 遍历书库失败: %w", walkErr)
 	}
 	return report, nil
 }
@@ -90,12 +91,12 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 	dryRun bool, report *ScanReport) error {
 	info, err := os.Stat(fullPath)
 	if err != nil {
-		return fmt.Errorf("library: 读取文件信息失败: %w", err)
+		return fmt.Errorf("core: 读取文件信息失败: %w", err)
 	}
 
 	rel, err := filepath.Rel(root, fullPath)
 	if err != nil {
-		return fmt.Errorf("library: 计算相对路径失败: %w", err)
+		return fmt.Errorf("core: 计算相对路径失败: %w", err)
 	}
 	rel = filepath.ToSlash(rel)
 	size := info.Size()
@@ -116,7 +117,7 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		return err
 	}
 
-	// 同一路径、内容未变，只是 mtime 变了：只刷新元信息，不重新解析。
+	// 同一路径、内容未变，只是 mtime 变了：只刷新元信息。
 	if found && existing.ContentHash == sum {
 		if !dryRun {
 			existing.SizeBytes = size
@@ -129,7 +130,7 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		return nil
 	}
 
-	// 新文件：内容已经存在于别处则不重复登记。
+	// 新文件：内容已存在于别处则不重复登记。
 	if !found {
 		if _, err := st.FindBookFileByHash(ctx, sum); err == nil {
 			report.SkippedDuplicate++
@@ -139,7 +140,7 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		}
 	}
 
-	parsed, err := ParseFile(fullPath, format)
+	parsed, err := library.ParseFile(fullPath, format)
 	if err != nil {
 		return err
 	}
@@ -226,7 +227,6 @@ func importFile(ctx context.Context, st *store.Store, root, fullPath, format str
 		PageCount:    parsed.Meta.PageCount,
 		FileMTime:    mtime,
 	}); err != nil {
-		// 登记文件失败时回滚刚建的书，避免留下空书
 		_, _ = st.DeleteBook(ctx, bookID)
 		return err
 	}

@@ -70,6 +70,26 @@ book_files   文件：book_id / content_hash / format / size_bytes / path / orig
 
 同一本书可以有多个文件（epub/mobi/…）。content_hash 是文件字节的 SHA-256：库里存 32 字节原始摘要（SQLite BLOB / MySQL BINARY(32)），对外用 base64url（43 字符）传输。删书会级联删文件。
 
+## 架构与边界
+
+~~~text
+浏览器 ──HTTP──> Web 面板 ──内部 HTTP──> helper ──调用──> core ──> store / library
+CLI ──调用──> core
+~~~
+
+| 层 | 职责 | 禁止 |
+| --- | --- | --- |
+| internal/core | 用例编排（扫描、书目、正文、进度、登录、用户、设置） | 不解析文件、不写 SQL |
+| internal/library | EPUB/TXT/PDF 解析与正文读取 | 不碰数据库 |
+| internal/store | 仓储、方言、迁移 | 不解析文件 |
+| cmd/nekolibrary | 管理与索引 CLI | 不直接 import store/library，不做阅读器 |
+
+这些规则由 internal/boundary 的测试强制：用 go/parser 检查各包 import，越界即失败。
+
+## 安全
+
+仓库启用 gitleaks：CI 在每次 push/PR 扫全历史；本地用 scripts/gitleaks 跑（docker 化）。可选 pre-commit 钩子在 .githooks/，用 git config core.hooksPath .githooks 启用。
+
 ## 用例层
 
 CLI 与将来的 Web 面板共用 internal/core 的用例，不各自写编排逻辑：

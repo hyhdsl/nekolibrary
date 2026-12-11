@@ -1,0 +1,16 @@
+title = "nekolibrary"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "开发占位凭据与示例文件"
+paths = [
+  '''\.env\.example$''',
+  '''^README\.md$''',
+]
+regexes = [
+  '''nekolibrary_dev_only''',
+  '''nekolibrary_root_dev_only''',
+  '''change-me''',
+]

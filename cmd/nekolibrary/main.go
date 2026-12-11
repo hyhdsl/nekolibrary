@@ -10,11 +10,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/hyhdsl/nekolibrary/internal/auth"
 	"github.com/hyhdsl/nekolibrary/internal/config"
 	"github.com/hyhdsl/nekolibrary/internal/core"
-	"github.com/hyhdsl/nekolibrary/internal/library"
-	"github.com/hyhdsl/nekolibrary/internal/store"
 	"github.com/hyhdsl/nekolibrary/internal/version"
 )
 
@@ -39,17 +36,17 @@ func run(ctx context.Context, args []string) error {
 		usage()
 		return nil
 	case "migrate":
-		return cmdMigrate(ctx, args[1:])
+		return cmdMigrate(ctx)
 	case "db":
 		return cmdDB(ctx, args[1:])
 	case "settings":
 		return cmdSettings(ctx, args[1:])
 	case "users":
 		return cmdUsers(ctx, args[1:])
-	case "library":
-		return cmdLibrary(ctx, args[1:])
 	case "books":
 		return cmdBooks(ctx, args[1:])
+	case "library":
+		return cmdLibrary(ctx, args[1:])
 	default:
 		usage()
 		return fmt.Errorf("未知命令 %q", args[0])
@@ -58,7 +55,7 @@ func run(ctx context.Context, args []string) error {
 
 func usage() {
 	lines := []string{
-		"nekolibrary - 在线电子书阅读系统",
+		"nekolibrary - 在线电子书阅读系统（CLI：管理与索引）",
 		"",
 		"用法:",
 		"  nekolibrary version                       打印版本",
@@ -75,48 +72,41 @@ func usage() {
 		"  nekolibrary users revoke <username>       强制该用户全部会话失效",
 		"  nekolibrary users delete <username>",
 		"  nekolibrary books list                    列出已索引的书",
+		"  nekolibrary books show <id>               查看书的结构",
 		"  nekolibrary library scan [--root DIR] [--dry-run]",
 		"",
+		"CLI 只经 core 用例层，不直接操作数据库；阅读界面由 Web 面板负责。",
 		"书库根目录来自 LIBRARY_ROOT 或 --root；只索引不搬运文件。",
-		"数据库通过环境变量配置：DB_DRIVER=sqlite|mysql、DB_PATH、DB_DSN 等。",
 	}
 	for _, line := range lines {
 		fmt.Fprintln(os.Stderr, line)
 	}
 }
 
-func openStore(ctx context.Context) (*store.Store, error) {
+// openService 是 CLI 访问业务的唯一入口。
+func openService(ctx context.Context) (*core.Service, error) {
 	cfg := config.Load()
-	return store.Open(ctx, store.Config{
+	return core.Open(ctx, core.OpenOptions{
 		Driver:       cfg.Driver,
-		Path:         cfg.Path,
 		DSN:          cfg.DSN,
+		Path:         cfg.Path,
 		MaxOpenConns: cfg.MaxOpenConns,
+		LibraryRoot:  cfg.LibraryRoot,
 	})
 }
 
-func cmdMigrate(ctx context.Context, args []string) error {
-	flags := flag.NewFlagSet("migrate", flag.ExitOnError)
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-
-	s, err := openStore(ctx)
+func cmdMigrate(ctx context.Context) error {
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = svc.Close() }()
 
-	applied, err := s.Migrate(ctx)
+	applied, version, err := svc.Migrate(ctx)
 	if err != nil {
 		return err
 	}
-	v, err := s.SchemaVersion(ctx)
-	if err != nil {
-		return err
-	}
-
-	fmt.Printf("方言=%s 本次应用=%d 当前版本=%d\n", s.Dialect().Name(), applied, v)
+	fmt.Printf("本次应用=%d 当前版本=%d\n", applied, version)
 	return nil
 }
 
@@ -125,22 +115,20 @@ func cmdDB(ctx context.Context, args []string) error {
 		return errors.New("用法: nekolibrary db ping")
 	}
 
-	s, err := openStore(ctx)
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = svc.Close() }()
 
-	var one int
-	if err := s.DB().QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil {
-		return fmt.Errorf("ping 失败: %w", err)
+	if err := svc.Ping(ctx); err != nil {
+		return err
 	}
-
-	v, err := s.SchemaVersion(ctx)
+	version, err := svc.SchemaVersion(ctx)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("ok 方言=%s schema版本=%d\n", s.Dialect().Name(), v)
+	fmt.Printf("ok schema版本=%d\n", version)
 	return nil
 }
 
@@ -149,15 +137,15 @@ func cmdSettings(ctx context.Context, args []string) error {
 		return errors.New("用法: nekolibrary settings list|get|set|del")
 	}
 
-	s, err := openStore(ctx)
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = svc.Close() }()
 
 	switch args[0] {
 	case "list":
-		items, err := s.ListSettings(ctx)
+		items, err := svc.ListSettings(ctx)
 		if err != nil {
 			return err
 		}
@@ -171,8 +159,8 @@ func cmdSettings(ctx context.Context, args []string) error {
 		if len(args) < 2 {
 			return errors.New("用法: nekolibrary settings get <name>")
 		}
-		item, err := s.GetSetting(ctx, args[1])
-		if errors.Is(err, store.ErrSettingNotFound) {
+		item, err := svc.GetSetting(ctx, args[1])
+		if errors.Is(err, core.ErrSettingNotFound) {
 			return fmt.Errorf("设置项不存在: %s", args[1])
 		}
 		if err != nil {
@@ -185,7 +173,7 @@ func cmdSettings(ctx context.Context, args []string) error {
 		if len(args) < 3 {
 			return errors.New("用法: nekolibrary settings set <name> <value>")
 		}
-		if err := s.SetSetting(ctx, args[1], strings.Join(args[2:], " ")); err != nil {
+		if err := svc.SetSetting(ctx, args[1], strings.Join(args[2:], " ")); err != nil {
 			return err
 		}
 		fmt.Printf("已写入 %s\n", args[1])
@@ -195,7 +183,7 @@ func cmdSettings(ctx context.Context, args []string) error {
 		if len(args) < 2 {
 			return errors.New("用法: nekolibrary settings del <name>")
 		}
-		ok, err := s.DeleteSetting(ctx, args[1])
+		ok, err := svc.DeleteSetting(ctx, args[1])
 		if err != nil {
 			return err
 		}
@@ -215,69 +203,67 @@ func cmdUsers(ctx context.Context, args []string) error {
 		return errors.New("用法: nekolibrary users create|list|role|enable|disable|revoke|delete")
 	}
 
-	s, err := openStore(ctx)
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = svc.Close() }()
 
 	switch args[0] {
 	case "create":
-		return usersCreate(ctx, s, args[1:])
+		return usersCreate(ctx, svc, args[1:])
 	case "list":
-		return usersList(ctx, s)
+		return usersList(ctx, svc)
 	case "role":
-		return usersSetRole(ctx, s, args[1:])
+		return usersSetRole(ctx, svc, args[1:])
 	case "enable":
-		return usersSetActive(ctx, s, args[1:], true)
+		return usersSetActive(ctx, svc, args[1:], true)
 	case "disable":
-		return usersSetActive(ctx, s, args[1:], false)
+		return usersSetActive(ctx, svc, args[1:], false)
 	case "revoke":
-		return usersRevoke(ctx, s, args[1:])
+		return usersRevoke(ctx, svc, args[1:])
 	case "delete":
-		return usersDelete(ctx, s, args[1:])
+		return usersDelete(ctx, svc, args[1:])
 	default:
 		return fmt.Errorf("未知子命令 %q", args[0])
 	}
 }
 
-func usersCreate(ctx context.Context, s *store.Store, args []string) error {
+func usersCreate(ctx context.Context, svc *core.Service, args []string) error {
 	flags := flag.NewFlagSet("users create", flag.ExitOnError)
 	username := flags.String("username", "", "登录名")
 	password := flags.String("password", "", "初始密码")
-	role := flags.String("role", string(store.RoleUser), "角色：admin 或 user")
+	role := flags.String("role", string(core.RoleUser), "角色：admin 或 user")
 	displayName := flags.String("display-name", "", "昵称")
 	email := flags.String("email", "", "邮箱")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-
 	if *username == "" || *password == "" {
 		return errors.New("用法: nekolibrary users create --username <u> --password <p> [--role admin]")
 	}
 
-	hashed, err := auth.HashPassword(*password)
+	parsedRole, err := core.ParseRole(*role)
 	if err != nil {
 		return err
 	}
 
-	id, err := s.CreateUser(ctx, store.User{
-		Username:     *username,
-		DisplayName:  *displayName,
-		Email:        *email,
-		Role:         store.Role(*role),
-		PasswordHash: hashed,
+	user, err := svc.CreateUser(ctx, core.NewUser{
+		Username:    *username,
+		Password:    *password,
+		DisplayName: *displayName,
+		Email:       *email,
+		Role:        parsedRole,
 	})
 	if err != nil {
 		return err
 	}
-
-	fmt.Printf("已创建用户 %s（id=%s，角色=%s）\n", *username, id.String(), *role)
+	fmt.Printf("已创建用户 %s（id=%s，角色=%s）\n", user.Username, user.ID.String(), user.Role)
 	return nil
 }
 
-func usersList(ctx context.Context, s *store.Store) error {
-	users, err := s.ListUsers(ctx, 200, 0)
+func usersList(ctx context.Context, svc *core.Service) error {
+	users, err := svc.ListUsers(ctx, 200, 0)
 	if err != nil {
 		return err
 	}
@@ -291,130 +277,58 @@ func usersList(ctx context.Context, s *store.Store) error {
 	return w.Flush()
 }
 
-func usersSetRole(ctx context.Context, s *store.Store, args []string) error {
+func usersSetRole(ctx context.Context, svc *core.Service, args []string) error {
 	if len(args) < 2 {
 		return errors.New("用法: nekolibrary users role <username> admin|user")
 	}
-	role := store.Role(args[1])
-	if !role.Valid() {
-		return fmt.Errorf("角色只能是 admin 或 user，收到 %q", args[1])
-	}
-
-	u, err := s.GetUserByUsername(ctx, args[0])
+	role, err := core.ParseRole(args[1])
 	if err != nil {
 		return err
 	}
-	if role != store.RoleAdmin {
-		if err := lastAdminGuard(ctx, s, u); err != nil {
-			return err
-		}
-	}
-	if err := s.SetUserRole(ctx, u.ID, role); err != nil {
+	user, err := svc.SetUserRole(ctx, args[0], role)
+	if err != nil {
 		return err
 	}
-	fmt.Printf("已把 %s 的角色设为 %s\n", u.Username, role)
+	fmt.Printf("已把 %s 的角色设为 %s\n", user.Username, user.Role)
 	return nil
 }
 
-func usersSetActive(ctx context.Context, s *store.Store, args []string, active bool) error {
+func usersSetActive(ctx context.Context, svc *core.Service, args []string, active bool) error {
 	if len(args) < 1 {
 		return errors.New("用法: nekolibrary users enable|disable <username>")
 	}
-
-	u, err := s.GetUserByUsername(ctx, args[0])
+	user, err := svc.SetUserActive(ctx, args[0], active)
 	if err != nil {
 		return err
 	}
-	if !active {
-		if err := lastAdminGuard(ctx, s, u); err != nil {
-			return err
-		}
-	}
-	if err := s.SetUserActive(ctx, u.ID, active); err != nil {
-		return err
-	}
-
 	state := "启用"
 	if !active {
 		state = "停用"
 	}
-	fmt.Printf("已%s用户 %s\n", state, u.Username)
+	fmt.Printf("已%s用户 %s\n", state, user.Username)
 	return nil
 }
 
-func usersRevoke(ctx context.Context, s *store.Store, args []string) error {
+func usersRevoke(ctx context.Context, svc *core.Service, args []string) error {
 	if len(args) < 1 {
 		return errors.New("用法: nekolibrary users revoke <username>")
 	}
-
-	u, err := s.GetUserByUsername(ctx, args[0])
+	n, err := svc.RevokeUserSessions(ctx, args[0])
 	if err != nil {
 		return err
 	}
-	n, err := s.DeleteUserSessions(ctx, u.ID)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("已注销 %s 的 %d 个会话\n", u.Username, n)
+	fmt.Printf("已注销 %s 的 %d 个会话\n", args[0], n)
 	return nil
 }
 
-func usersDelete(ctx context.Context, s *store.Store, args []string) error {
+func usersDelete(ctx context.Context, svc *core.Service, args []string) error {
 	if len(args) < 1 {
 		return errors.New("用法: nekolibrary users delete <username>")
 	}
-
-	u, err := s.GetUserByUsername(ctx, args[0])
-	if err != nil {
+	if err := svc.DeleteUser(ctx, args[0]); err != nil {
 		return err
 	}
-	if err := lastAdminGuard(ctx, s, u); err != nil {
-		return err
-	}
-
-	ok, err := s.DeleteUser(ctx, u.ID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return store.ErrUserNotFound
-	}
-	fmt.Printf("已删除用户 %s\n", u.Username)
-	return nil
-}
-
-func cmdLibrary(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] != "scan" {
-		return errors.New("用法: nekolibrary library scan [--root DIR] [--dry-run]")
-	}
-
-	flags := flag.NewFlagSet("library scan", flag.ExitOnError)
-	root := flags.String("root", config.Load().LibraryRoot, "书库根目录（默认取 LIBRARY_ROOT）")
-	dryRun := flags.Bool("dry-run", false, "只统计不写库")
-	if err := flags.Parse(args[1:]); err != nil {
-		return err
-	}
-	if *root == "" {
-		return errors.New("缺少书库根目录：设置 LIBRARY_ROOT 或传 --root")
-	}
-
-	s, err := openStore(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = s.Close() }()
-
-	report, err := library.Scan(ctx, s, library.ScanOptions{Root: *root, DryRun: *dryRun})
-	if err != nil {
-		return err
-	}
-
-	fmt.Printf("扫描=%d 新导入=%d 更新=%d 未变=%d 重复跳过=%d 失败=%d\n",
-		report.Scanned, report.Imported, report.Updated,
-		report.SkippedUnchanged, report.SkippedDuplicate, report.Failed)
-	for _, e := range report.Errors {
-		fmt.Fprintf(os.Stderr, "  ! %s\n", e.Error())
-	}
+	fmt.Printf("已删除用户 %s\n", args[0])
 	return nil
 }
 
@@ -426,13 +340,13 @@ func cmdBooks(ctx context.Context, args []string) error {
 		return errors.New("用法: nekolibrary books list|show <id>")
 	}
 
-	s, err := openStore(ctx)
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = svc.Close() }()
 
-	books, err := s.ListBooks(ctx, 200, 0)
+	books, err := svc.ListBooks(ctx, 200, 0)
 	if err != nil {
 		return err
 	}
@@ -440,11 +354,7 @@ func cmdBooks(ctx context.Context, args []string) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tTITLE\tAUTHOR\tFILES\tCHAPTERS")
 	for _, b := range books {
-		files, err := s.ListBookFiles(ctx, b.ID)
-		if err != nil {
-			return err
-		}
-		chapters, err := s.CountChapters(ctx, b.ID)
+		detail, err := svc.BookDetail(ctx, b.ID)
 		if err != nil {
 			return err
 		}
@@ -452,7 +362,7 @@ func cmdBooks(ctx context.Context, args []string) error {
 		if author == "" {
 			author = "-"
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%d\n", b.ID, b.Title, author, len(files), chapters)
+		fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%d\n", b.ID, b.Title, author, len(detail.Files), len(detail.Chapters))
 	}
 	return w.Flush()
 }
@@ -466,13 +376,12 @@ func booksShow(ctx context.Context, args []string) error {
 		return fmt.Errorf("书籍 id 必须是数字: %w", err)
 	}
 
-	s, err := openStore(ctx)
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = svc.Close() }()
 
-	svc := core.New(s, core.Options{LibraryRoot: config.Load().LibraryRoot})
 	detail, err := svc.BookDetail(ctx, id)
 	if err != nil {
 		return err
@@ -502,17 +411,34 @@ func booksShow(ctx context.Context, args []string) error {
 	return nil
 }
 
-// lastAdminGuard 阻止把最后一个启用的管理员降级、停用或删除。
-func lastAdminGuard(ctx context.Context, s *store.Store, u store.User) error {
-	if u.Role != store.RoleAdmin || !u.IsActive {
-		return nil
+func cmdLibrary(ctx context.Context, args []string) error {
+	if len(args) == 0 || args[0] != "scan" {
+		return errors.New("用法: nekolibrary library scan [--root DIR] [--dry-run]")
 	}
-	n, err := s.CountAdmins(ctx)
+
+	flags := flag.NewFlagSet("library scan", flag.ExitOnError)
+	root := flags.String("root", config.Load().LibraryRoot, "书库根目录（默认取 LIBRARY_ROOT）")
+	dryRun := flags.Bool("dry-run", false, "只统计不写库")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+
+	svc, err := openService(ctx)
 	if err != nil {
 		return err
 	}
-	if n <= 1 {
-		return errors.New("不能移除最后一个启用的管理员")
+	defer func() { _ = svc.Close() }()
+
+	report, err := svc.Scan(ctx, *root, *dryRun)
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("扫描=%d 新导入=%d 更新=%d 未变=%d 重复跳过=%d 失败=%d\n",
+		report.Scanned, report.Imported, report.Updated,
+		report.SkippedUnchanged, report.SkippedDuplicate, report.Failed)
+	for _, e := range report.Errors {
+		fmt.Fprintf(os.Stderr, "  ! %s\n", e.Error())
 	}
 	return nil
 }
